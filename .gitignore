@@ -1,0 +1,34 @@
+/build/
+/cmake-build-*/
+.DS_Store
+.env
+.env.*
+*.bundle
+*.mp4
+*.mov
+*.pdf
+*.ppm
+/sample_image.png
+
+# Local workspace state and personal build settings
+.idea/
+.vscode/
+.vs/
+xcuserdata/
+*.xcuserstate
+*.user
+CMakeUserPresets.json
+CMakeCache.txt
+compile_commands.json
+
+# Private archives, keys and source documents
+*.zip
+*.7z
+*.tar.gz
+*.pem
+*.p12
+*.key
+*.docx
+*.pptx
+*.blend
+*.blend1
