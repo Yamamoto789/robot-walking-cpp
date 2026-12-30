@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 
+// Start with homogeneous points, black reflectance and zero UVs. Lit meshes must also supply
+// normals.
 Triangle::Triangle() {
     v[0] << 0,0,0,1;
     v[1] << 0,0,0,1;
@@ -17,12 +19,15 @@ Triangle::Triangle() {
     tex_coords[2] << 0.0, 0.0;
 }
 
+// Corner indices are zero-based. Preserve clip w when writing projected vertices.
 void Triangle::setVertex(int ind, Vector4f ver){
     v[ind] = ver;
 }
 void Triangle::setNormal(int ind, Vector3f n){
     normal[ind] = n;
 }
+// Convert authoring colors once. Lighting operates on normalized RGB until the final display
+// scale.
 void Triangle::setColor(int ind, float r, float g, float b) {
     if((r<0.0) || (r>255.) ||
        (g<0.0) || (g>255.) ||
@@ -39,6 +44,8 @@ void Triangle::setTexCoord(int ind, Vector2f uv) {
     tex_coords[ind] = uv;
 }
 
+// This copy forces w to one. Phong interpolation therefore reads the saved clip w from the
+// original vertices.
 std::array<Vector4f, 3> Triangle::toVector4() const
 {
     std::array<Vector4f, 3> res;
@@ -46,6 +53,7 @@ std::array<Vector4f, 3> Triangle::toVector4() const
     return res;
 }
 
+// Batch setters use the same corner ordering as the vertex array.
 void Triangle::setNormals(const std::array<Vector3f, 3>& normals)
 {
     normal[0] = normals[0];

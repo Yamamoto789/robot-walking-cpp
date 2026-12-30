@@ -6,6 +6,8 @@
 #include <Eigen/Eigen>
 
 using namespace Eigen;
+  // Each corner uses the same index across position, normal, color and UV arrays. Keep those
+  // arrays aligned when changing winding.
   class Triangle {
 
 public:

@@ -11,6 +11,7 @@
 #include "Shader.hpp"
 #include "Triangle.hpp"
 
+// Copy each submitted array into renderer storage. IDs are local to this rasterizer instance.
 rst::pos_buf_id rst::rasterizer::load_positions(const std::vector<Eigen::Vector3f> &positions) {
     auto id = get_next_id();
     pos_buf.emplace(id, positions);
@@ -41,6 +42,8 @@ rst::col_buf_id rst::rasterizer::load_normals(const std::vector<Eigen::Vector3f>
     return {id};
 }
 
+// Resolve four consecutive subpixels per output pixel. The accumulation assumes a cleared
+// destination.
 void rst::rasterizer::post_process_buffer() {
     for (int x = 0; x < width; x++) {
         for (int y = 0; y < height; y++) {
@@ -54,6 +57,8 @@ void rst::rasterizer::post_process_buffer() {
 }
 
 // Bresenham's line drawing algorithm
+// The caller supplies screen-space endpoints. This line path writes color without a depth
+// test.
 void rst::rasterizer::draw_line(Eigen::Vector3f begin, Eigen::Vector3f end) {
     auto x1 = begin.x();
     auto y1 = begin.y();
@@ -130,10 +135,13 @@ void rst::rasterizer::draw_line(Eigen::Vector3f begin, Eigen::Vector3f end) {
     }
 }
 
+// Pass zero for directions so the translation column does not affect normals.
 auto to_vec4(const Eigen::Vector3f &v3, float w = 1.0f) {
     return Vector4f(v3.x(), v3.y(), v3.z(), w);
 }
 
+// All edge signs must agree. Strict comparisons currently exclude a sample exactly on any
+// edge.
 static bool insideTriangle(float x, float y, const Vector4f *_v) {
     Vector3f v[3];
     for (int i = 0; i < 3; i++)
@@ -148,6 +156,8 @@ static bool insideTriangle(float x, float y, const Vector4f *_v) {
     return false;
 }
 
+// These screen-space weights require a nonzero projected area. They sum to one inside the
+// triangle.
 static std::tuple<float, float, float> computeBarycentric2D(float x, float y, const Vector4f *v) {
     float c1 = (x * (v[1].y() - v[2].y()) + (v[2].x() - v[1].x()) * y + v[1].x() * v[2].y() - v[2].x() * v[1].y()) /
                (v[0].x() * (v[1].y() - v[2].y()) + (v[2].x() - v[1].x()) * v[0].y() + v[1].x() * v[2].y() -
@@ -161,6 +171,8 @@ static std::tuple<float, float, float> computeBarycentric2D(float x, float y, co
     return {c1, c2, c3};
 }
 
+// The indexed path interpolates vertex colors and optionally resolves four depth samples per
+// pixel.
 void rst::rasterizer::draw(pos_buf_id pos_buffer, ind_buf_id ind_buffer, col_buf_id col_buffer, Primitive type, bool culling, bool anti_aliasing) {
     auto &buf = pos_buf[pos_buffer.pos_id];
     auto &ind = ind_buf[ind_buffer.ind_id];
@@ -229,6 +241,8 @@ void rst::rasterizer::draw(pos_buf_id pos_buffer, ind_buf_id ind_buffer, col_buf
     }
 }
 
+// The animated model uses this path. Project positions for coverage while retaining view
+// coordinates for lighting.
 void rst::rasterizer::draw(std::vector<Triangle *> &TriangleList, bool culling, rst::Shading shading, bool shadow) {
     float f1 = (50 - 0.1) / 2.0;
     float f2 = (50 + 0.1) / 2.0;
@@ -252,6 +266,8 @@ void rst::rasterizer::draw(std::vector<Triangle *> &TriangleList, bool culling, 
 
         std::transform(mm.begin(), mm.end(), viewspace_pos.begin(), [](auto &v) { return v.template head<3>(); });
 
+        // The eye is at the view origin. Vertex winding alone sets the face direction used
+        // for culling.
         if (culling) {
             Vector3f v0 = viewspace_pos[0];
             Vector3f v1 = viewspace_pos[1];
@@ -268,6 +284,8 @@ void rst::rasterizer::draw(std::vector<Triangle *> &TriangleList, bool culling, 
             }
         }
 
+        // Divide only xyz. The original clip w is needed later to reconstruct attributes at a
+        // pixel.
         Eigen::Vector4f v[] = {mvp * t->v[0], mvp * t->v[1], mvp * t->v[2]};
         // Homogeneous division
         for (auto &vec : v) {
@@ -276,6 +294,7 @@ void rst::rasterizer::draw(std::vector<Triangle *> &TriangleList, bool culling, 
             vec.z() /= vec.w();
         }
 
+        // This matrix depends on draw state alone and can be shared across triangles.
         Eigen::Matrix4f inv_trans = (view * model).inverse().transpose();
         Eigen::Vector4f n[] = {inv_trans * to_vec4(t->normal[0], 0.0f), inv_trans * to_vec4(t->normal[1], 0.0f),
                                inv_trans * to_vec4(t->normal[2], 0.0f)};
@@ -302,6 +321,7 @@ void rst::rasterizer::draw(std::vector<Triangle *> &TriangleList, bool culling, 
     }
 }
 
+// Affine interpolation is sufficient for screen-space quantities or equal clip w values.
 static Eigen::Vector3f interpolate(float alpha, float beta, float gamma, const Eigen::Vector3f &vert1,
                                    const Eigen::Vector3f &vert2, const Eigen::Vector3f &vert3, float weight) {
     return (alpha * vert1 + beta * vert2 + gamma * vert3) / weight;
@@ -318,6 +338,8 @@ static Eigen::Vector2f interpolate(float alpha, float beta, float gamma, const E
     return Eigen::Vector2f(u, v);
 }
 
+// Interpolate attribute/w and divide by interpolated 1/w. Both UV and vector overloads share
+// that denominator.
 static Eigen::Vector3f interpolate_pc(float alpha, float beta, float gamma, 
                                       const Eigen::Vector3f &vert1, const Eigen::Vector3f &vert2, const Eigen::Vector3f &vert3, 
                                       float w1, float w2, float w3, float w_reciprocal) {
@@ -336,6 +358,8 @@ static Eigen::Vector2f interpolate_pc(float alpha, float beta, float gamma,
     return Eigen::Vector2f(u, v);
 }
 
+// Clamp the search rectangle to valid framebuffer coordinates before computing sample
+// indices.
 void rst::rasterizer::rasterize_triangle(const Triangle &t, bool anti_aliasing) {
     auto v = t.toVector4();
 
@@ -396,11 +420,13 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, bool anti_aliasing) 
     }
 }
 
+// The shaded path uses one pixel-center depth test regardless of where lighting is evaluated.
 void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eigen::Vector3f, 3> &view_pos,
                                          const std::vector<light> &view_lights, rst::Shading shading, bool shadow) {
     auto v = t.toVector4();
     
     // Function that checks if a specific point is `in_light` for each light
+    // Shadow matrices and depth maps must share light order, viewport size and depth range.
     auto process_shadows = [&](Vector4f &view_pos, fragment_shader_payload &payload) {
         payload.in_light.resize(shadow_views.size(), 1);
         
@@ -448,6 +474,8 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
     int y_e = std::min(height - 1, (int)std::ceil(max_y));
 
     if (shading == rst::Shading::Flat) {
+        // Flat shading evaluates the centroid once and reuses its color across covered
+        // pixels.
         Vector3f normal = ((view_pos[1]-view_pos[0]).cross(view_pos[2]-view_pos[0])).normalized();
         Vector3f centroid = (view_pos[0] + view_pos[1] + view_pos[2]) / 3.0f;
         Vector3f color = (t.color[0] + t.color[1] + t.color[2]) / 3.0f;
@@ -481,6 +509,8 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
             }
         }
     } else if (shading == rst::Shading::Gouraud) {
+        // Gouraud shading interpolates three already-lit colors, so small highlights can
+        // disappear between vertices.
         Vector3f vertex_colors[3];
         for (int i = 0; i < 3; i++) {
             Vector3f normal = t.normal[i];
@@ -518,6 +548,8 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
             }
         }
     } else if (shading == rst::Shading::Phong) {
+        // Interpolate shading inputs only after depth acceptance. Renormalize the normal
+        // before lighting.
         for (int x = x_s; x <= x_e; x++) {
             for (int y = y_s; y <= y_e; y++) {
                 if (insideTriangle(x + 0.5, y + 0.5, t.v)) {
@@ -554,6 +586,8 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
     }
 }
 
+// Model, view and projection are composed when a draw starts, in that order for a column
+// vector.
 void rst::rasterizer::set_model(const Eigen::Matrix4f &m) {
     model = m;
 }
@@ -579,6 +613,7 @@ void rst::rasterizer::set_shadow_buffer(const std::vector<float> &shadow_buffer)
 }
 
 // For multiple shadows
+// The multi-light shadow path indexes the two arrays in lockstep.
 void rst::rasterizer::set_shadow_views(const std::vector<Eigen::Matrix4f> &v) {
     shadow_views = v;
 }
@@ -587,6 +622,7 @@ void rst::rasterizer::set_shadow_buffers(const std::vector<std::vector<float>> &
     shadow_bufs = shadow_buffers;
 }
 
+// Clear regular and supersampled storage together so old depth cannot occlude the next frame.
 void rst::rasterizer::clear(rst::Buffers buff) {
     if ((buff & rst::Buffers::Color) == rst::Buffers::Color) {
         std::fill(frame_buf.begin(), frame_buf.end(), Eigen::Vector3f{0, 0, 0});
@@ -598,6 +634,7 @@ void rst::rasterizer::clear(rst::Buffers buff) {
     }
 }
 
+// Reserve one display sample and four optional subpixel samples per pixel.
 rst::rasterizer::rasterizer(int w, int h) : width(w), height(h) {
     frame_buf.resize(w * h);
     depth_buf.resize(w * h);
@@ -607,6 +644,7 @@ rst::rasterizer::rasterizer(int w, int h) : width(w), height(h) {
     texture = std::nullopt;
 }
 
+// Screen y increases upward. Row zero in the contiguous output buffer is the top row.
 int rst::rasterizer::get_index(int x, int y) {
     return (height - y - 1) * width + x;
 }
@@ -617,6 +655,7 @@ void rst::rasterizer::set_pixel(const Vector2i &point, const Eigen::Vector3f &co
     frame_buf[ind] = color;
 }
 
+// Store callbacks for later draws. Captured references must survive until the last draw.
 void rst::rasterizer::set_vertex_shader(std::function<Eigen::Vector3f(vertex_shader_payload)> vert_shader) {
     vertex_shader = vert_shader;
 }

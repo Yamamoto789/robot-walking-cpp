@@ -3,11 +3,12 @@
 #include "Model.hpp"
 
 // Build a humanoid robot model.
-// The waist is a dedicated joint node (no geometry) so upper/lower body can rotate naturally.
+// The visible waist joint carries the upper body while the legs stay attached to the root.
 std::unique_ptr<ModelNode> buildRobertModel();
 
+// Append world-space triangles to the supplied list. Existing entries stay in place.
 // Collect meshes for the robot model.
-// Nodes with "Hand" in their names are generated as spheres; others are cubes.
+// Visible nodes whose names contain "joint" (case insensitive) use spheres. Others use cubes.
 void collectRobertMeshes(const ModelNode* node,
                          const Matrix4f& parentJointWorld,
                          std::vector<Triangle*>& outTriangles);

@@ -4,6 +4,8 @@
 #include <cctype>
 #include <cmath>
 
+// Return the first exact match in depth-first order. The pointer is valid only while the rig
+// lives.
 ModelNode* findNodeByName(ModelNode* node, const std::string& name) {
     if (!node) return nullptr;
     if (node->name == name) return node;
@@ -14,6 +16,8 @@ ModelNode* findNodeByName(ModelNode* node, const std::string& name) {
     return nullptr;
 }
 
+// Children inherit translation and rotation only. Passing full below would stretch offsets
+// whenever a parent mesh changes size.
 void collectRobertMeshes(const ModelNode* node,
                          const Matrix4f& parentJointWorld,
                          std::vector<Triangle*>& outTriangles) {
@@ -26,6 +30,8 @@ void collectRobertMeshes(const ModelNode* node,
 
     if (node->hasGeometry) {
         std::vector<Triangle*> part;
+        // A uniform scale keeps the joint round. The unit sphere radius is one, so this value
+        // scales its radius.
         if (usesSphereMesh(node->name)) {
             float sphere_diameter = node->scale.mean();
             Matrix4f sphereTransform = parentTR * scalingMatrix(Vector3f::Constant(sphere_diameter));
@@ -41,6 +47,7 @@ void collectRobertMeshes(const ModelNode* node,
     }
 }
 
+// Palette values are in byte units. Triangle::setColor converts them to reflectance.
 std::unique_ptr<ModelNode> buildRobertModel() {
     const Vector3f cBody(135, 140, 150);
     const Vector3f cDark(85, 90, 100);
@@ -60,6 +67,8 @@ std::unique_ptr<ModelNode> buildRobertModel() {
     const Vector3f sKneeJoint = Vector3f::Constant(0.26f);
     const Vector3f sAnkleJoint = Vector3f::Constant(0.18f);
 
+    // The lower torso is the root. Its position and yaw move the entire character in world
+    // space.
     auto lowerTorso = std::make_unique<ModelNode>(
         "Robert Lower Torso",
         Vector3f(0.0f, 0.0f, 0.0f),
@@ -68,6 +77,7 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         true,
         cBody);
 
+    // Skirt panels follow the pelvis even as the animated waist twists above them.
     (void)lowerTorso->addChild(
         "Robert Front Skirt Left",
         Vector3f(0.34f, -0.84f, 0.44f),
@@ -341,6 +351,8 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         cHeadBlue);
 
     // Waist joint allows upper body rotation independent of legs.
+    // Keep the waist pivot above the hips. Its translation also carries the idle and walking
+    // offsets.
     auto waistJoint = lowerTorso->addChild(
         "Robert Waist Joint",
         Vector3f(0.0f, 0.85f, 0.0f),
@@ -493,6 +505,7 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         true,
         cHeadBlue);
 
+    // The chest, backpack, head and both shoulders inherit the waist pose through this node.
     auto upperTorso = waistJoint->addChild(
         "Robert Upper Torso",
         Vector3f(0.0f, 0.8f, 0.0f),
@@ -501,6 +514,7 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         true,
         cDark);
 
+    // The backpack projects along local negative Z, behind the chest plates.
     (void)upperTorso->addChild(
         "Robert Backpack Mount",
         Vector3f(0.0f, 0.04f, -0.60f),
@@ -589,6 +603,8 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         true,
         cHeadWhite);
 
+    // Front panels use positive Z. Their offsets are relative to the torso, independent of
+    // its scale.
     (void)upperTorso->addChild(
         "Robert Chest Plate",
         Vector3f(0.0f, 0.04f, 0.52f),
@@ -765,6 +781,8 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         true,
         cHeadGold);
 
+    // Attach head details beneath the neck to keep a single pivot for any future head
+    // rotation.
     auto neckJoint = upperTorso->addChild(
         "Robert Neck Joint",
         Vector3f(0.0f, 1.0f, 0.0f),
@@ -878,6 +896,8 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         cHeadBlue);
 
     // Left arm
+    // The shoulder drives the entire arm chain. Armor offsets stay fixed in each segment
+    // frame.
     auto lShoulder = upperTorso->addChild(
         "Robert Left Shoulder Joint",
         Vector3f(1.08f, 0.44f, 0.0f),
@@ -991,6 +1011,8 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         cAccent);
 
     // Right arm
+    // Mirror the shoulder across local X. The gait controller supplies the opposite swing
+    // angle.
     auto rShoulder = upperTorso->addChild(
         "Robert Right Shoulder Joint",
         Vector3f(-1.08f, 0.44f, 0.0f),
@@ -1104,6 +1126,8 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         cAccent);
 
     // Left leg
+    // Hip to knee and knee to ankle each span two offsets. The IK solver reads both the
+    // segment and its child joint.
     auto lHip = lowerTorso->addChild(
         "Robert Left Hip Joint",
         Vector3f(0.52f, -0.74f, 0.0f),
@@ -1176,6 +1200,7 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         true,
         cHeadBlue);
 
+    // Ankle pitch cancels hip and knee pitch so that foot details share a level sole.
     auto lAnkle = lShin->addChild(
         "Robert Left Ankle Joint",
         Vector3f(0.0f, -0.68f, 0.05f),
@@ -1217,6 +1242,8 @@ std::unique_ptr<ModelNode> buildRobertModel() {
         cHeadBlue);
 
     // Right leg
+    // The controller reuses left-leg lengths for both sides. Keep the mirrored Y and Z
+    // offsets equal.
     auto rHip = lowerTorso->addChild(
         "Robert Right Hip Joint",
         Vector3f(-0.52f, -0.74f, 0.0f),

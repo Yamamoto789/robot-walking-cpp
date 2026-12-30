@@ -12,6 +12,7 @@
 
 using namespace Eigen;
 
+// Positions and Euler angles belong to the parent joint frame. Scale only sizes this part.
 struct ModelNode {
     std::string name;
     Vector3f position;
@@ -23,6 +24,8 @@ struct ModelNode {
     bool hasGeometry = false;
     Vector3f color;
 
+    // The root owns its descendants. A child points back to its parent without extending its
+    // lifetime.
     std::vector<std::unique_ptr<ModelNode>> children;
 
     ModelNode(const std::string& name,
@@ -33,6 +36,8 @@ struct ModelNode {
               const Vector3f col = {255, 255, 255})
         : name(name), position(pos), rotation(rot), scale(scl), hasGeometry(geom), color(col) {}
 
+    // The builder takes scale before rotation, whereas the constructor takes rotation before
+    // scale.
     ModelNode* addChild(const std::string& name,
                         const Vector3f& pos,
                         const Vector3f& scl,

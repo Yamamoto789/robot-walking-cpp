@@ -25,6 +25,8 @@ find_package(glfw3 REQUIRED)
 
 include_directories(${EIGEN3_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
 
+# Both programs link the same CPU renderer. Only the entry point chooses how to drive the
+# pose.
 add_executable(task1 task1.cpp rasterizer.hpp rasterizer.cpp global.hpp Triangle.hpp Triangle.cpp Texture.hpp Shader.hpp Model.hpp Model.cpp robert.hpp robert.cpp)
 target_link_libraries(task1 glfw OpenGL::GL ${OpenCV_LIBRARIES})
 

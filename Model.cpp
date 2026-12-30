@@ -5,12 +5,15 @@
 #include "Model.hpp"
 
 // ---- Transformation Matrices ----
+// Column vectors use w = 1 for a position and w = 0 for a direction, so translation only
+// moves points.
 Matrix4f translationMatrix(const Vector3f& t) {
     Matrix4f M = Matrix4f::Identity(); 
     M.block<3,1>(0,3) = t;
     return M;
 }
 
+// Scale acts about the local origin before a part is positioned at its joint.
 Matrix4f scalingMatrix(const Vector3f& s) {
     Matrix4f M = Matrix4f::Identity();
     M(0,0) = s.x();
@@ -19,6 +22,7 @@ Matrix4f scalingMatrix(const Vector3f& s) {
     return M;
 }
 
+// The rig stores angles in degrees. Convert at the trigonometric boundary on each axis.
 Matrix4f rotationX(float degrees) {
     float r = degrees * M_PI / 180.0f;
     Matrix4f M;
@@ -55,11 +59,13 @@ Matrix4f rotationZ(float degrees) {
     return M;
 }
 
+// Rightmost acts first, so a local point rotates around X, then Y, then Z.
 Matrix4f rotationMatrix(const Vector3f& eulerDeg) {
     return rotationZ(eulerDeg.z()) * rotationY(eulerDeg.y()) * rotationX(eulerDeg.x());
 }
 
 // ---- Unit Cube ----
+// Bake the transform into twelve triangles. Separate face normals keep cube edges sharp.
 std::vector<Triangle*> createUnitCube(const Matrix4f& transform, const Vector3f& color) {
     std::vector<Triangle*> triangles;
     std::vector<Vector3f> vertices = {
@@ -106,6 +112,8 @@ std::vector<Triangle*> createUnitCube(const Matrix4f& transform, const Vector3f&
     return triangles;
 }
 
+// Names also select geometry. Renaming a joint can change both the mesh and the animation
+// lookup.
 bool usesSphereMesh(const std::string& name) {
     std::string lower = name;
     std::transform(lower.begin(), lower.end(), lower.begin(),
@@ -113,6 +121,8 @@ bool usesSphereMesh(const std::string& name) {
     return lower.find("joint") != std::string::npos;
 }
 
+// The local radius is one. The caller owns each returned triangle and releases it on mesh
+// rebuild.
 std::vector<Triangle*> createUnitSphere(const Matrix4f& transform,
                                         const Vector3f& color,
                                         int stacks,
@@ -120,6 +130,8 @@ std::vector<Triangle*> createUnitSphere(const Matrix4f& transform,
     std::vector<Triangle*> triangles;
     triangles.reserve(static_cast<size_t>(stacks * slices * 2));
 
+    // Normals transform by the inverse transpose to stay perpendicular under nonuniform
+    // scale.
     Matrix3f normalMat = transform.block<3, 3>(0, 0).inverse().transpose();
 
     auto sphereVertex = [](float u, float v) {
@@ -130,6 +142,8 @@ std::vector<Triangle*> createUnitSphere(const Matrix4f& transform,
                         std::sin(phi) * std::sin(theta));
     };
 
+    // Each latitude band shares corner positions with its neighbors. The pole rows collapse
+    // to a point.
     for (int i = 0; i < stacks; ++i) {
         float v0 = static_cast<float>(i) / static_cast<float>(stacks);
         float v1 = static_cast<float>(i + 1) / static_cast<float>(stacks);

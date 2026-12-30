@@ -9,6 +9,7 @@ private:
     cv::Mat image_data;
 
 public:
+    // Load a three-channel image and swap OpenCV BGR order for the shader RGB convention.
     Texture(const std::string& name)
     {
         image_data = cv::imread(name);
@@ -19,6 +20,8 @@ public:
 
     int width, height;
 
+    // The V axis points up in UV space. This lookup requires 0 <= u < 1 and 0 < v <= 1 to
+    // stay inside the image.
     Eigen::Vector3f getColor(float u, float v)
     {
         auto u_img = u * width;

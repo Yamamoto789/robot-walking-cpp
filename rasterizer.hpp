@@ -13,6 +13,7 @@
 using namespace Eigen;
 
 namespace rst {
+// Color and depth are independent clear flags. Combining them resets a complete frame.
 enum class Buffers { Color = 1, Depth = 2 };
 
 inline Buffers operator|(Buffers a, Buffers b) {
@@ -25,6 +26,8 @@ inline Buffers operator&(Buffers a, Buffers b) {
 
 enum class Primitive { Line, Triangle };
 
+// The shading mode determines where the lighting callback runs: once per face, corner or
+// visible sample.
 enum class Shading { Flat, Gouraud, Phong };
 
 /*
@@ -44,6 +47,8 @@ struct col_buf_id {
     int col_id = 0;
 };
 
+// Loaded buffers persist across draws. Set the camera and light state before submitting
+// geometry.
 class rasterizer {
 public:
     rasterizer(int w, int h);

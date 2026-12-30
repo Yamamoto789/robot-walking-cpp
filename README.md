@@ -13,6 +13,8 @@ This robot demo began as a group project for a university computer graphics cour
 - Software rasterization with Phong shading
 - Real-time display through GLFW
 
+The [code audit](AUDIT.md) documents the rendering pipeline, reproducible issues and optimization experiments in Traditional Chinese.
+
 ## Credits and permissions
 
 The [MIT license](LICENSE) includes the original copyright notice.

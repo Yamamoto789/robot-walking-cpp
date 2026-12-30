@@ -5,11 +5,15 @@
 #include <vector>
 #include "Texture.hpp"
 
+// The draw call transforms world-space light positions into the same view space as the
+// surface.
 struct light {
     Eigen::Vector3f position;
     Eigen::Vector3f intensity;
 };
 
+// A payload owns its light and visibility lists but only borrows the optional texture. An
+// empty visibility list means all lights contribute.
 struct fragment_shader_payload
 {
     fragment_shader_payload()
@@ -32,6 +36,8 @@ struct fragment_shader_payload
     std::vector<int> in_light;
 };
 
+// The registered vertex callback receives a position. The current mesh draw path computes its
+// own transforms.
 struct vertex_shader_payload
 {
     Eigen::Vector3f position;

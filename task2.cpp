@@ -18,6 +18,7 @@
 
 #include <GLFW/glfw3.h>
 
+// Rodrigues rotation uses a nonzero axis. The bottom row keeps the result affine.
 Eigen::Matrix4f get_rotation(float rotation_angle, const Eigen::Vector3f &axis) {
     // Calculate a rotation matrix from rotation axis and angle.
     // Note: rotation_angle is in degree.
@@ -39,6 +40,7 @@ Eigen::Matrix4f get_rotation(float rotation_angle, const Eigen::Vector3f &axis) 
     return rotation_matrix;
 }
 
+// The offset occupies the final column because points multiply on the right of the matrix.
 Eigen::Matrix4f get_translation(const Eigen::Vector3f &translation) {
     // Calculate a transformation matrix of given translation vector.
     Eigen::Matrix4f trans = Eigen::Matrix4f::Identity();
@@ -48,6 +50,8 @@ Eigen::Matrix4f get_translation(const Eigen::Vector3f &translation) {
     return trans;
 }
 
+// The camera looks down local -Z. A distinct target and a nonparallel up vector define the
+// other two axes.
 Eigen::Matrix4f look_at(Eigen::Vector3f eye_pos, Eigen::Vector3f target,
                         Eigen::Vector3f up = Eigen::Vector3f(0, 1, 0)) {
     Eigen::Matrix4f view = Eigen::Matrix4f::Identity();
@@ -66,6 +70,7 @@ Eigen::Matrix4f look_at(Eigen::Vector3f eye_pos, Eigen::Vector3f target,
     return view;
 }
 
+// This helper targets the origin. The animation pass instead aims above ground level.
 Eigen::Matrix4f get_view_matrix(Eigen::Vector3f eye_pos) {
     Eigen::Matrix4f view = Eigen::Matrix4f::Identity();
 
@@ -74,6 +79,7 @@ Eigen::Matrix4f get_view_matrix(Eigen::Vector3f eye_pos) {
     return view;
 }
 
+// Rotate around the local pivot before translating it into world space.
 Eigen::Matrix4f get_model_matrix(float rotation_angle, const Eigen::Vector3f &axis,
                                  const Eigen::Vector3f &translation) {
     Eigen::Matrix4f model = Eigen::Matrix4f::Identity();
@@ -86,6 +92,7 @@ Eigen::Matrix4f get_model_matrix(float rotation_angle, const Eigen::Vector3f &ax
     return model;
 }
 
+// Vertical field of view is in degrees. The last row saves minus view z in clip w.
 Eigen::Matrix4f get_projection_matrix(float eye_fovy, float aspect_ratio, float zNear, float zFar) {
     // Create the projection matrix for the given parameters.
     // Then return it.
@@ -103,15 +110,19 @@ Eigen::Matrix4f get_projection_matrix(float eye_fovy, float aspect_ratio, float 
     return projection;
 }
 
+// Identity callback for the shader interface. The current triangle path applies its own MVP.
 Eigen::Vector3f vertex_shader(const vertex_shader_payload &payload) {
     return payload.position;
 }
 
+// Reflection helper for a unit normal. The active shader uses a halfway vector instead.
 static Eigen::Vector3f reflect(const Eigen::Vector3f &vec, const Eigen::Vector3f &axis) {
     auto costheta = vec.dot(axis);
     return (2 * costheta * axis - vec).normalized();
 }
 
+// Blinn-Phong lighting uses view-space positions, so the eye is at the origin. Scale to
+// display RGB only after summing the lights.
 Eigen::Vector3f fragment_shader(const fragment_shader_payload &payload) {
     Eigen::Vector3f ka = Eigen::Vector3f(0.005, 0.005, 0.005);
     Eigen::Vector3f kd = payload.color;
@@ -126,13 +137,15 @@ Eigen::Vector3f fragment_shader(const fragment_shader_payload &payload) {
     Eigen::Vector3f normal = payload.normal.normalized();
 
     Eigen::Vector3f result_color = {0, 0, 0};
-    Eigen::Vector3f La = ka.cwiseProduct(amb_light_intensity);  // cwiseProduct--dot product
+    Eigen::Vector3f La = ka.cwiseProduct(amb_light_intensity);  // Multiply matching RGB channels.
 
     int i = 0;
     for (auto &light : lights) {
-        // For each light source in the code, calculate what the *ambient*,
-        // *diffuse*, and *specular* components are. Then, accumulate that result on the
-        // *result_color* object.
+        // Shadow visibility gates diffuse and specular terms per light.
+        // Ambient illumination is independent of visibility and is added
+        // once after the loop.
+        // An inverse-square falloff needs distance squared, while the angular terms use unit
+        // directions.
         Vector3f l = (light.position - point).normalized();
         float r2 = (light.position - point).squaredNorm();
         Vector3f intensity = light.intensity / r2;
@@ -156,6 +169,7 @@ Eigen::Vector3f fragment_shader(const fragment_shader_payload &payload) {
 }
 
 // Application details
+// The CPU rasterizer uses a fixed resolution even on high-density displays.
 const int renderWidth = 700;
 const int renderHeight = 700;
 const char windowName[] = "Walk";
@@ -182,6 +196,7 @@ rst::rasterizer r(renderWidth, renderHeight);
 Eigen::Vector3f eye_pos = {0, 10, 20};
 std::vector<light> lights = {light{{-20, 20, 20}, {1100, 1100, 1100}}};
 
+// Speed is measured in world units per second. Yaw is stored in degrees on the root.
 // Model states for animations (position and orientation (yaw) is already stored in `robert`)
 struct RobotState {
     float speed = 0.0f;
@@ -197,6 +212,8 @@ struct RobotState {
 };
 
 // Represents the walking pattern or "gait" of the robot.
+// Foot targets live in the hip-local YZ plane. They survive between frames, including a
+// change of speed.
 struct GaitState {
     bool ready = false; 
     bool swingLeft = false;  // True if the left leg is swinging forward, false if it's the right leg
@@ -213,21 +230,27 @@ struct GaitState {
 RobotState robotState;
 GaitState gaitState;
 
+// The cubic has zero slope at both endpoints, easing the swinging foot into and out of
+// contact.
 float smooth_pulse(float value) {
     value = std::clamp(value, 0.0f, 1.0f);
     return value * value * (3.0f - 2.0f * value);
 }
 
+// Interpolate between the recorded lift-off position and the current stride target.
 float lerp(float a, float b, float t) {
     return a + (b - a) * t;
 }
 
+// Choose the short turn when the requested heading crosses the -180/180 seam.
 float wrap_angle(float angle) {
     while (angle > 180.0f) angle -= 360.0f;
     while (angle < -180.0f) angle += 360.0f;
     return angle;
 }
 
+// The caller supplies a world-space XZ direction and elapsed seconds. Bind all named joints
+// before the first update.
 void update_model(float dx, float dz, float dt, bool speedBoost = false) {
     // 1. Input and speed state -------------------------
     const bool moving = (dx != 0.0f || dz != 0.0f);
@@ -284,6 +307,8 @@ void update_model(float dx, float dz, float dt, bool speedBoost = false) {
         gaitState.ready = true;
     }
 
+    // Record both feet at the same instant. During the step the swing interpolates forward
+    // while the stance moves back by root travel.
     auto begin_step = [&](bool nextSwingLeft) {
         gaitState.swingLeft = nextSwingLeft;
         gaitState.swingProgress = 0.0f;
@@ -302,6 +327,8 @@ void update_model(float dx, float dz, float dt, bool speedBoost = false) {
     auto solve_ik_leg = [&](float targetZ, float targetY, float& hipAngle, float& kneeAngle) {
         float down = -targetY;
         float back = -targetZ;
+        // Clamp reach before acos. A fully straight or folded limb makes the knee direction
+        // ambiguous.
         float dist = std::sqrt(down * down + back * back);
         float minReach = std::fabs(upperLegLength - lowerLegLength) + 0.001f;
         float maxReach = upperLegLength + lowerLegLength - 0.001f;
@@ -329,6 +356,7 @@ void update_model(float dx, float dz, float dt, bool speedBoost = false) {
 
     if (moving) {
         Vector3f dir(dx, 0, dz);
+        // Normalize first so diagonal input travels the same distance as a single-axis input.
         dir = dir.normalized() * (robotState.speed * dt);
         travel = dir.norm();
 
@@ -363,6 +391,8 @@ void update_model(float dx, float dz, float dt, bool speedBoost = false) {
             begin_step(startWithLeftSwing);
         }
 
+        // Advance by distance rather than frame count. The supporting foot defines the
+        // remaining span of a step.
         float stanceSpan = std::max(std::fabs(gaitState.stanceStartZ - stepBackZ), 0.001f);
         float swingRate = travel / stanceSpan;
         float swingHeight = std::sin(std::clamp(gaitState.swingProgress, 0.0f, 1.0f) * MY_PI) * stepLift;
@@ -401,6 +431,7 @@ void update_model(float dx, float dz, float dt, bool speedBoost = false) {
             }
         }
     } else {
+        // On stopping, blend both feet toward the neutral pose without moving the root.
         float returnBlend = std::min(1.0f, 9.0f * dt);
         gaitState.leftFootZ += (neutralFootZ - gaitState.leftFootZ) * returnBlend;
         gaitState.rightFootZ += (neutralFootZ - gaitState.rightFootZ) * returnBlend;
@@ -429,6 +460,8 @@ void update_model(float dx, float dz, float dt, bool speedBoost = false) {
 
     // 6. Upper-body motion -------------------------
     // Opposite arm swing: right leg forward => left arm forward.
+    // Use the separation of the feet as a signed phase so arm swing follows the actual
+    // stride.
     float phase = 0.0f;
     if (stepRange > 0.0f) {
         phase = std::clamp((gaitState.rightFootZ - gaitState.leftFootZ) / stepRange, -1.0f, 1.0f);
@@ -459,6 +492,8 @@ void update_model(float dx, float dz, float dt, bool speedBoost = false) {
     robotState.wasMoving = moving;
 }
 
+// Rebuild world-space geometry after posing. TriangleList owns the allocations, while draw
+// only borrows them.
 void rasterize_model() {
     for (auto t : TriangleList) delete t;
     TriangleList.clear();
@@ -474,6 +509,7 @@ void rasterize_model() {
     r.draw(TriangleList, true, rst::Shading::Phong);
 }
 
+// GLFW handles input and presentation. Projection, visibility and shading all run on the CPU.
 int run_glfw() {
     // 1. Initialise GLFW library
     if (!glfwInit()) {
@@ -505,16 +541,20 @@ int run_glfw() {
 
         float dx = 0.0f, dz = 0.0f;
         
+        // Simultaneous opposite keys cancel. The pose update normalizes the remaining
+        // direction.
         // 4. Check if any of WASD was pressed and move accordingly
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) dz -= 1;
         if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) dz += 1;
         if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) dx -= 1;
         if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) dx += 1;
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) break;
+        // Either Shift key requests the faster gait without changing direction.
         bool speedBoost = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
             glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
 
         // Get time since last frame
+        // Limit one simulation step to 50 ms to bound travel after a long frame or pause.
         float now = glfwGetTime();
         float dt = std::min(0.05f, now - lastFrameTime);
         lastFrameTime = now;
@@ -523,6 +563,8 @@ int run_glfw() {
         rasterize_model();
 
         // 5. Collect all pixels from the rasterizer and place them into the OpenGL frame
+        // Pack rows as RGB bytes. The negative pixel zoom below flips the top-first CPU
+        // buffer for OpenGL.
         std::vector<unsigned char> color_buffer(700 * 700 * 3);
         const auto& fb = r.frame_buffer();
         for (int i = 0; i < fb.size(); i++) {
@@ -551,6 +593,8 @@ int run_glfw() {
     return 0;
 }
 
+// Bind pointers once after building the tree. Joint names must match the model definition
+// exactly.
 int main(int argc, const char **argv) {
     robert = buildRobertModel();
     collectRobertMeshes(robert.get(), Eigen::Matrix4f::Identity(), TriangleList);
