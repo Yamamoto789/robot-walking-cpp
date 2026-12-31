@@ -31,6 +31,7 @@ int main() {
     float z=0,travel=0,lowest=10;
     int steps=0;
     Vector3f anchors[2];
+    float heldArm=0,lockedHeight=0,compression=0;
     bool airborne[2]{};
     for(int i=1;i<=LastStand::ticks;i++) {
         s.advance();
@@ -50,6 +51,25 @@ int main() {
                 airborne[side]=up;
             }
         }
+        // Check the support ankle throughout both weight transfers.
+        float t=s.time();
+        if(t>=5.4f && t<=6.18f) {
+            auto right=s.origin("Right Ankle Joint");
+            if(i==648) anchors[0]=right;
+            check((right-anchors[0]).norm()<.001f,"right support slipped");
+        }
+        if(t>=6.18f && t<7) {
+            auto left=s.origin("Left Ankle Joint");
+            if(i==742) anchors[1]=left;
+            check((left-anchors[1]).norm()<.001f,"left support slipped");
+        }
+        if(t>=6.6f && t<=6.9f) {
+            float angle=s.part("Right Shoulder Joint")->rotation.x();
+            if(i==792) heldArm=angle;
+            check(std::abs(heldArm-angle)<.05f && angle<-50 && angle>-95,"missing intermediate hold");
+        }
+        if(i==s.shot) lockedHeight=s.origin("Muzzle").y();
+        if(i>s.shot) compression=std::max(compression,lockedHeight-s.origin("Muzzle").y());
         if(s.time()>=7) for(int side=0;side<2;side++) {
             const auto foot=s.origin(side?"Left Ankle Joint":"Right Ankle Joint");
             if(i==7*s.hz) anchors[side]=foot;
@@ -64,5 +84,7 @@ int main() {
     check(steps>=2 && travel>1.5f,"insufficient travel");
     check(lowest>=groundPlane-.0001f && lowest<groundPlane+.001f,"helmet impact");
     check((s.origin("Head")-s.origin("Neck Joint")).norm()>4.f,"head reattached");
+    check(compression>.13f && compression<.26f,"recoil excursion");
+    check(std::abs(s.origin("Muzzle").y()-lockedHeight)<.001f,"recoil recovery");
     check(s.beam()==0,"beam never shut off");
 }

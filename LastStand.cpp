@@ -114,13 +114,22 @@ void HelmetFlight::step(ModelNode* head,float seconds) {
 // Step out one foot at a time. Solve the knee from the two link
 // lengths so the planted foot remains fixed during recoil.
 void LastStand::brace(float recoil) {
-    const float t=time(),w=ramp(5.1f,5.53f,t);
-    const float down=3.60865f-.247f*ramp(5.12f,6.2f,t)-.075f*recoil;
+    const float t=time(),w=ramp(5.1f,5.29f,t);
+    // Load the support side before lifting the other foot. Subtract the
+    // pelvis translation in each leg solve so neither contact skates.
+    const float shift=-.16f*ramp(5.29f,5.63f,t)+.32f*ramp(5.87f,6.39f,t)
+                      -.16f*ramp(6.58f,7.09f,t);
+    rig->position.x()+=shift;
+    auto settle=[&](float start) {
+        return ramp(start-.045f,start+.07f,t)-ramp(start+.07f,start+.33f,t);
+    };
+    const float down=3.60865f-.247f*ramp(5.12f,6.2f,t)-.119f*recoil
+                     -.066f*(settle(6.17f)+settle(6.9f));
     rig->position.y()+=w*(groundPlane+ankleHeight+down-part("Left Hip Joint")->position.y()-rig->position.y());
     for(int side:{1,-1}) {
         std::string id=side>0?"Left ":"Right ";
         const float start=side>0?5.46f:6.19f,u=ramp(start,start+.71f,t);
-        float x=.412f+.92f*u,h=down-.18f*4*u*(1-u);
+        float x=.412f+.92f*u-side*shift,h=down-.21f*4*u*(1-u);
         float roll=side*std::atan2(x,h)/rad;
         const float a=1.362f,b=2.29f;
         float knee=std::acos(std::clamp((h*h+x*x-a*a-b*b)/(2*a*b),-1.f,1.f));
@@ -144,28 +153,48 @@ float LastStand::beam() const {
 void LastStand::pose() {
     copyPose(current_robot(),*rig);
     const float t=time(),age=std::max(0.f,t-1.8f),kick=std::max(0.f,t-8.4f);
-    float hitRoll=std::sin(age*11)*std::exp(-age*3.1f);
-    float recoil=std::sin(kick*14)*std::exp(-kick*6)*1.67f;
-    const float aim=ramp(5.59f,8.14f,t);
+    // The hit drives the torso back first. The free hand follows later,
+    // then the chest lists forward as the drive recovers under load.
+    auto pulse=[](float u,float rise,float release,float end) {
+        return ramp(0,rise,u)-ramp(release,end,u);
+    };
+    const float hitRoll=pulse(age,.115f,.22f,.66f);
+    const float trail=pulse(age-.09f,.19f,.24f,.77f);
+    const float slump=pulse(age-.32f,.46f,.97f,2.83f);
+    const float recoil=pulse(kick,.092f,.12f,.49f)
+                      -.13f*pulse(kick-.36f,.18f,.21f,.53f);
+
+    // Two distinct lifts. Check the weapon at chest height, then drive
+    // the shoulder through and straighten the elbow into the latch.
+    const float preload=pulse(t-5.18f,.37f,.43f,1.f);
+    const float raise=ramp(5.62f,6.56f,t),thrust=ramp(6.92f,7.85f,t);
+    const float aim=.405f*raise+.595f*thrust;
+    const float extend=ramp(7.21f,8.07f,t);
+    const float lean=.36f*ramp(5.48f,6.47f,t)+.64f*ramp(6.8f,7.79f,t);
     auto waist=part("Waist Joint");
-    waist->rotation+=V(-11*hitRoll-9*aim-3*recoil,-10*aim,-10*hitRoll+3*aim);
+    waist->rotation+=V(-16*hitRoll+9*slump+6*preload-12*lean-4*recoil,
+                       8*hitRoll-5*slump+6*preload-12*lean,
+                       -12*hitRoll+6*slump-4*preload+5*lean+2*recoil);
     auto arm=part("Right Shoulder Joint");
-    arm->rotation.x()=(arm->rotation.x()-10)*(1-aim)-158*aim+2*recoil;
-    arm->rotation.z()=-15-13*std::sin(aim*3.14159f)+13*aim;
+    arm->rotation.x()=(arm->rotation.x()-10)*(1-aim)-155*aim
+                      +13*trail+9*preload+3*recoil;
+    arm->rotation.z()=-15-13*std::sin(aim*3.14159f)+13*aim-9*trail;
     auto elbow=part("Right Elbow Joint");
-    elbow->rotation.x()=-21+8*aim-1.7f*recoil;
+    elbow->rotation.x()=-21-13*(raise-extend)+8*extend-2.5f*recoil;
     auto pad=part("Right Pauldron pivot");
     pad->rotation.z()+=aim*66;
     pad->position.x()-=.15f*aim;
-    part("Left Elbow Joint")->rotation.x()-=14*aim;
-    part("Left Shoulder Joint")->rotation.x()+=30*aim;
+    part("Left Elbow Joint")->rotation.x()-=14*lean+16*trail+10*preload;
+    auto freeArm=part("Left Shoulder Joint");
+    freeArm->rotation.x()+=32*lean-21*trail+8*slump-4*recoil;
+    freeArm->rotation.z()+=14*trail+7*preload;
     part("Neck Joint")->rotation*=1-ramp(1.8f,2.1f,t);
     if(t>5.1f) brace(recoil);
     // Use a short quaternion blend to lock the bore to world up.
     auto gun=part("Projector");
     const Matrix3f inv=jointPose(gun->parent).topLeftCorner<3,3>().transpose();
     const Matrix3f target=inv*rotationX(180).topLeftCorner<3,3>();
-    orientation(gun,Quaternionf::Identity().slerp(ramp(7.3f,8.14f,t),Quaternionf(target)).toRotationMatrix());
+    orientation(gun,Quaternionf::Identity().slerp(ramp(7.28f,8.07f,t),Quaternionf(target)).toRotationMatrix());
     if(tick==hit) flight.launch(part("Head"));
     if(tick>hit) flight.step(part("Head"),dt);
 }

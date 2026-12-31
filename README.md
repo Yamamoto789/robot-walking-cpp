@@ -226,8 +226,16 @@ Export this clip separately to keep the standard eight-clip file intact.
 The GLB contains the moving helmet, rifle and emissive beam. The C++ film
 renderer cuts between eight views of the same motion. The face insert
 holds through impact, then a low camera follows the next footfall.
-A broken green hangar frames the bracing shot. The camera tilts up with
-the rifle before cutting wide for the pink beam and fire behind the hull.
+The torso snaps back on impact and the arms follow. As the robot braces,
+the pelvis shifts over each support foot. The gun arm pauses for 0.36 s
+between lifts. The elbow locks just before the shot, then the knees and
+shoulder compress together. The GLB preserves the full 120 Hz timeline.
+
+The [film renderer](last_stand.cpp) holds selected poses for two frames
+at 30 fps, with single frames for separation and firing. It builds the
+cliffs from fractured stone layers and shades the rocks and steel with
+world-space streaks, cracks and chipped paint. The scenery, dust, fire,
+camera cuts and sound are exclusive to the film.
 
 [The sound generator](stand_foley.py) synthesizes each motor, latch,
 footfall and arc from oscillators and filtered noise. The mix drops

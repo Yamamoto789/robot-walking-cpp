@@ -48,6 +48,71 @@ float smoke(float x,float y) {
     return s;
 }
 
+// Build chipped slabs from three irregular perimeters. A shared shear and
+// broken crown give the exposed cliff a grain without repeating a box mesh.
+void outcrop(std::vector<Triangle>& tris,V base,float radius,float height,float lean,int seed) {
+    constexpr int sides=7;
+    V rings[3][sides];
+    const V pigment=V(59,84,93)*(.73f+.46f*hash(seed,10));
+    auto facet=[&](V a,V b,V c) {
+        V normal=(b-a).cross(c-a).normalized();
+        auto& tri=tris.emplace_back();
+        tri.finish=Finish::Frame;
+        int i=0;
+        for(const V& p:{a,b,c}) {
+            tri.v[i]=p.homogeneous();
+            tri.normal[i]=normal;
+            tri.color[i++]=pigment/255.f;
+        }
+    };
+    for(int i=0;i<sides;i++) {
+        float a=(i+.38f*hash(seed,i)+hash(seed,23))*6.2831853f/sides;
+        float r=radius*(.64f+.54f*hash(seed,i+31));
+        V axis(std::sin(a),0,.79f*std::cos(a));
+        for(int j=0;j<3;j++) {
+            float h=j==0?0:j==1?.32f+.23f*hash(seed,i+57):.71f+.27f*hash(seed,i+72);
+            float width=j==0?1.12f:j==1?.88f+.2f*hash(seed,i+94):.42f+.31f*hash(seed,i+120);
+            rings[j][i]=base+V(lean,height,0)*h+axis*(r*width);
+        }
+    }
+    for(int i=0;i<sides;i++) {
+        int next=(i+1)%sides;
+        for(int j=0;j<2;j++) {
+            facet(rings[j][i],rings[j][next],rings[j+1][next]);
+            facet(rings[j][i],rings[j+1][next],rings[j+1][i]);
+        }
+        facet(rings[2][i],rings[2][next],base+V(lean,height,0));
+    }
+}
+
+// Paint in world space. Long dry strokes follow stone cleavage, while
+// recessed metal panels carry runoff, soot, chipped paint and scuffs.
+V weather(const fragment_shader_payload& p,V q,V normal,float heat) {
+    bool stone=p.finish==Finish::Frame;
+    float u=q.x()+.58f*q.z(),v=q.y()-.35f*q.z();
+    float cut=u-.37f*v+.33f*noise(2*u,1.37f*v);
+    float wash=noise(1.2f*u,.95f*v)-.5f;
+    float brush=noise(14*cut,2.7f*v)-.5f;
+    float dry=noise(76*cut,10*v)-.5f;
+    float key=normal.dot(V(-.43f,.66f,.61f));
+    float shade=.38f+.28f*ramp(-.37f,.18f,key)+.31f*ramp(.33f,.77f,key);
+    float pigment=.26f*wash+.14f*brush+.087f*dry;
+    if(stone) {
+        float fault=std::abs(std::remainder(cut+.12f*noise(6*u,5*v),1.23f));
+        float vein=(1-ramp(.008f,.046f,fault))*ramp(.33f,.59f,noise(u,2*v));
+        shade+=.13f*normal.y()-.42f*vein+.12f*ramp(.38f,.44f,brush);
+    } else {
+        float runoff=noise(u*8,v*.43f);
+        float chip=noise(6*u,15*v)+.35f*dry+.3f*wash;
+        shade+=.11f-.28f*ramp(.54f,.9f,runoff)-.35f*ramp(.86f,.96f,chip);
+        shade+=.14f*ramp(.79f,.96f,noise(2*u,68*v)+.25f*brush);
+    }
+    // Cool reflected light in crevices, an amber key facing the breach.
+    float facing=sat(normal.dot((V(4,4,-8)-q).normalized()));
+    V body=p.color*255*std::max(.11f,shade+pigment);
+    return body*(1-.54f*heat)+V(6,11,17)+V(147,47,9)*heat*facing*facing;
+}
+
 // Fractured steel beams, twisted deck ribs, rubble and lit seams.
 void ruins(std::vector<Triangle>& tris) {
     ModelNode scene("Scenery",V::Zero(),V::Zero(),V::Ones(),false);
@@ -57,7 +122,7 @@ void ruins(std::vector<Triangle>& tris) {
         n->finish=lit?Finish::Sensor:Finish::Metal;
     };
     std::mt19937 engine(67);
-    auto random=[&](){return float(engine())/engine.max();};
+    auto random=[&](){return float(engine())/float(engine.max());};
     // Broken pressure door. The left lintel stops short of the breach.
     // Keep panel seams and suspension cables in world space across cuts.
     const V green(104,137,119),edge(157,177,127),steel(55,83,87),dark(27,38,48);
@@ -68,6 +133,22 @@ void ruins(std::vector<Triangle>& tris) {
         float x=3.4f*i;
         if(i>=1 && i<=3) continue;
         float base=4.6f+(i==0?.8f:0);
+        // Uneven torn skin and exposed ribs along both lips of the opening.
+        if(i==0 || i==4) {
+            float edgeX=x+(i==0?1.63f:-1.63f);
+            for(int j=0;j<19;j++) {
+                float span=.21f+hash(i,j)*1.21f;
+                plate(edgeX,base+.57f*j,-7.36f,span,.68f,.84f,
+                      j%3?steel:green,37*hash(j,i)-19);
+                if(j%4==1) plate(edgeX,base+.57f*j,-7.2f,span*1.7f,.07f,.16f,dark,-33);
+            }
+        }
+        for(int k=0;k<3;k++) {
+            float y=base+4.3f+k*2.6f;
+            plate(x,y,-7.24f,3.24f,.11f,.21f,steel);
+            plate(x+.77f,y+1.19f,-7.27f,.071f,2.36f,.17f,steel);
+            plate(x-.84f,y+.21f,-7.2f,.72f,.055f,.22f,edge);
+        }
         plate(x,base+9,-8,3.39f,18,1.4f,green*(.82f+.28f*random()));
         plate(x,base+.24f,-7.1f,3.39f,.46f,.54f,steel);
         plate(x,base+.58f,-6.97f,3.39f,.17f,.55f,edge);
@@ -85,13 +166,15 @@ void ruins(std::vector<Triangle>& tris) {
         }
     }
     for(int side:{-1,1}) {
-        for(int j=0;j<5;j++) {
-            float x=side*(7.8f+2.8f*j);
-            float h=7.6f+random()*5;
-            plate(x,h/2+groundPlane,-9,3.5f,h,3,steel,side*11);
-            plate(x,h/2+groundPlane,-7.33f,.36f,h,.61f,green,side*11);
-            for(int k=-2;k<=2;k++)
-                plate(x+.36f*k,.57f,-6.7f,.19f,2.8f,.48f,dark,side*11);
+        // Two rock shelves bracket the sightline to the burning sky.
+        for(int j=0;j<24;j++) {
+            int id=j+(side>0?51:1);
+            float x=side*(2.65f+j*.82f)+(side>0?6.6f:1.2f);
+            float h=(j<4?6.8f:8.85f)+3.15f*hash(id,41);
+            outcrop(tris,{x,groundPlane-.6f,-8.7f+2.6f*hash(id,65)},
+                    1.6f+1.32f*hash(id,34),h,side*(1.2f-3.6f*hash(id,29)),id);
+            outcrop(tris,{x,groundPlane-.35f,-4.8f+1.95f*hash(id,86)},
+                    1.35f+hash(id,7),2.85f+4.3f*hash(id,87),side*1.32f,id+125);
         }
         // Sagging service lines anchored to the fractured lintel.
         for(int j=0;j<3;j++) {
@@ -108,7 +191,7 @@ void ruins(std::vector<Triangle>& tris) {
     }
     for(int k=0;k<70;k++) {
         float x=34*random()-17,z=-5-random()*8;
-        float h=.5f+random()*random()*5;
+        float h=.5f+random()*random()*2.7f;
         V angle={-18+36*random(),random()*180,-53+106*random()};
         block({x,groundPlane+.22f*h,z},{.3f+random(),h,.8f},angle,{47,63,68});
         if(k%4==0) block({x,groundPlane+.28f*h,z+.23f},{.056f,h,.08f},angle,{255,89,23},true);
@@ -128,8 +211,7 @@ void ruins(std::vector<Triangle>& tris) {
         float x=18*random()-9,z=7*random()-6;
         if(std::abs(x)<3.3f && z>-1) continue;
         float r=.08f+random()*random()*.95f;
-        block({x,groundPlane-.025f,z},{r*1.65f,r*.72f,r},
-              {random()*60,random()*160,random()*70},{54,71,79});
+        outcrop(tris,{x,groundPlane-.07f,z},r,r*(.56f+random()),r*(random()-.5f),240+k);
     }
     // Buckled outer hulls give the low camera a foreground scale cue.
     for(int side:{-1,1}) {
@@ -158,6 +240,8 @@ struct Film {
     float heat=0;
     bool scenery=false;
     Matrix4f vp;
+    Matrix3f toWorld;
+    V eyePosition;
     std::vector<unsigned char> rgb;
     explicit Film(int w):width(w),height(w*3/4),canvas(w,height),pixels(canvas.frame_buffer()),rgb(w*height*3) {
         canvas.set_model(Matrix4f::Identity());
@@ -167,8 +251,7 @@ struct Film {
             // Cel key, cool shadow and a narrow rim from the burning breach.
             const float k=p.normal.dot(V(-.43f,.63f,.65f));
             if(scenery) {
-                const float value=k>.7f?1.06f:k>.16f?.83f:k>-.17f?.61f:.42f;
-                return p.color*(223.f*value*(1-.52f*heat))+V(6,12,16)+V(119,39,6)*heat*rim;
+                return weather(p,eyePosition+toWorld*p.view_pos,toWorld*p.normal,heat);
             }
             float level=k>.74f?1.08f:k>.28f?.94f:k>-.1f?.66f:.38f;
             V c=p.color.cwiseProduct(V(253,254,248)*level+V(-11,0,17)*(1-level));
@@ -211,8 +294,34 @@ struct Film {
             }
     }
 
+    // Flat, scalloped dust shapes spread from the soles on contact.
+    // Keep the center low so the silhouette of the boot remains visible.
+    void dust(V ankle,float age) {
+        if(age<0 || age>.52f) return;
+        float u=age/.52f;
+        V contact(ankle.x(),groundPlane+.04f,ankle.z()+.4f);
+        float scale=(project(contact+V::UnitY())-project(contact)).norm();
+        for(int k=0;k<15;k++) {
+            float side=k%2?1.f:-1.f;
+            float drift=(.42f+u*(.4f+hash(k,19)))*side;
+            P c=project(contact+V(drift,.25f*u*hash(k,20),hash(k,33)-.5f));
+            float r=scale*(.11f+.31f*u)*(.65f+.66f*hash(k,27));
+            if(r<.5f) continue;
+            for(int y=std::max(0,int(c.y()-r));y<std::min(height,int(c.y()+r));y++)
+                for(int x=std::max(0,int(c.x()-r));x<std::min(width,int(c.x()+r));x++) {
+                    float d=sq((x-c.x())/r)+sq(1.8f*(y-c.y())/r);
+                    if(d>=1) continue;
+                    V& pixel=pixels[y*width+x];
+                    float alpha=.42f*ramp(0,.07f,u)*sq(1-u)*(1-ramp(.63f,1,d));
+                    pixel+=alpha*(V(161,176,173)-pixel);
+                }
+        }
+    }
+
     void effects(const LastStand& s,float flash) {
         const float t=s.time(),age=t-1.8f,scale=height/950.f;
+        dust(s.origin("Left Ankle Joint"),t-6.17f);
+        dust(s.origin("Right Ankle Joint"),t-6.9f);
         const P nozzle=project(s.origin("Muzzle"));
         if(age>=0) {
             const P hit=project(s.flight.ejection);
@@ -289,15 +398,17 @@ struct Film {
         else if(frame<89) shot(root+V(.86f,2.03f,0),10,8.48f,-.43f,33);
         else if(frame<116) shot(root+V(0,-2.64f,.18f),-48,6.5f,-.65f,26);
         else if(frame<158) shot(root+V(0,1.6f,0),24,7.62f,.86f,34);
-        else if(frame<200) shot(root+V(0,-.25f,0),4,14.1f,-1.52f,34);
-        else if(frame<246) shot(.46f*neck+.54f*s.origin("Muzzle"),-58,8.73f,-1.35f,34);
-        else shot(root+V(-.36f,1.21f,0),-16-12*ramp(8.2f,11,t),15.06f,-4.6f,41.f);
+        else if(frame<200) shot(root+V(0,-.25f+.25f*ramp(5.93f,6.54f,t),0),4,14.9f,-1.52f,36);
+        else if(frame<246) shot(.46f*neck+.54f*s.origin("Muzzle"),-45,8.73f,-1.35f,34);
+        else shot(root+V(-.36f,1.09f,0),-25-7*ramp(8.2f,10.1f,t),15.06f,-4.6f,40.f);
         float shake=.066f*flash+.044f*std::exp(-6*fire)*s.beam();
         target+=shake*V(std::sin(170*t),std::cos(120*t),0);
         V eye=target+V(dist*std::sin(yaw),dy,dist*std::cos(yaw));
         const Matrix4f view=look_at(eye,target,V::UnitY());
         const Matrix4f proj=get_projection_matrix(fov,4.f/3,.1f,70);
         heat=.18f*ramp(5.8f,8.2f,t)+.82f*ramp(8.37f,8.63f,t);
+        toWorld=view.topLeftCorner<3,3>().transpose();
+        eyePosition=eye;
         vp=proj*view;
         canvas.set_view(view); canvas.set_projection(proj);
         canvas.clear(rst::Buffers::Depth);
@@ -318,13 +429,19 @@ struct Film {
             V sky=V(15,30,43)+V(66,90,81)*(.26f+.71f*n+.26f*f);
             V fireSky=V(27,18,30)+V(193,19,5)*flame+V(55,75,12)*sq(sq(flame))
                       +V(65,94,39)*plume*plume*flame;
+            // Break the flame silhouette into scalloped cells and hot cores.
+            float roll=smoke(a*13+2.6f*n,9*b-t*1.67f);
+            float cloud=flame+.65f*(roll-.55f);
+            fireSky+=V(24,46,19)*ramp(.85f,.89f,cloud)
+                     +V(14,43,39)*ramp(1.03f,1.08f,cloud)
+                     -V(68,22,5)*(1-ramp(.53f,.6f,cloud));
             sky+=heat*(fireSky-sky);
             if(b<0 && (groundPlane-eye.y())/b<25) {
                 const V q=eye+ray*((groundPlane-eye.y())/b);
                 const float mist=ramp(6,22,(q-eye).norm());
                 auto shadow=[&](V p){return std::exp(-1.6f*(sq(q.x()-p.x())+sq(q.z()-p.z()-.28f)));};
                 const float ao=sat(1-1.15f*(shadow(lf)+shadow(rf))-.26f*shadow(center));
-                const float tex=.5f+.48f*noise(q.x()*5,q.z()*6)+.26f*noise(q.x()*28,q.z()*30);
+                const float tex=.61f+.32f*noise(q.x()*1.3f,q.z()*3)+.19f*noise(q.x()*4,q.z()*35);
                 const float reflection=std::exp(-sq(q.x()*.48f))*ramp(2,-2,q.z()-center.z());
                 float seam=std::min(std::abs(std::remainder(q.x()+1.3f,4.3f)),
                                     std::abs(std::remainder(q.z(),3.8f)));
@@ -397,8 +514,14 @@ int main(int argc,char** argv) {
     LastStand scene;
     Film film(width);
     for(int frame=0;frame<stop;frame++) {
+        // Expose the approach, recovery and first lift on twos. Impact,
+        // ejection, fast motion and discharge keep individual frames.
+        // Derive the exposure from absolute time even for a range render.
+        bool paired=frame<34 || (frame>=36 && frame<50) ||
+                    (frame>=116 && frame<180) || (frame>=188 && frame<200);
+        int exposure=paired ? frame-frame%2 : frame;
+        while(scene.tick<exposure*4) scene.advance();
         if(frame>=start) film.render(scene);
-        for(int j=0;j<4;j++) scene.advance();
     }
     return std::fflush(stdout)==0 ? 0:1;
 }

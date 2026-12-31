@@ -26,3 +26,10 @@ for frame in (12, 44, 68, 104, 132, 174, 223, 265):
 # Selecting a range must produce the same cut as rendering through it.
 if render(245, 2)[160*120*3:] != render(246):
     raise ValueError('Frame selection changed the shot')
+
+# A held drawing can begin before the requested range. The blast still
+# gets every exposure and must not accidentally reuse the preceding pose.
+if render(172) != render(173) or render(173) == render(174):
+    raise ValueError('Expected a two-frame hold followed by a new pose')
+if render(54) == render(55) or render(252) == render(253):
+    raise ValueError('Missing individual impact or firing exposure')

@@ -84,7 +84,9 @@ for _ in range(76):
         burst(start, rng.uniform(.02, .09), 2100, 7100, rng.uniform(.003, .018), .24)
 
 # Loaded shoulder motor, wrist latch, then a short rising electrical whine.
-servo(5.82, 2.18, .084, -.42)
+servo(5.62, .94, .073, -.42)
+impact(6.56, .21, -.4)
+servo(6.92, 1.15, .094, -.42)
 impact(8.07, .33, -.32)
 t = np.arange(round(.64*rate)) / rate
 add(7.62, .105*(t/.64)**2*motor(224+2380*t*t, t), -.22)
