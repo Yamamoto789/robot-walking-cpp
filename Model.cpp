@@ -112,15 +112,6 @@ std::vector<Triangle> createUnitCube(const Matrix4f& transform, const Vector3f& 
     return triangles;
 }
 
-// Names also select geometry. Renaming a joint can change both the mesh and the animation
-// lookup.
-bool usesSphereMesh(const std::string& name) {
-    std::string lower = name;
-    std::transform(lower.begin(), lower.end(), lower.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return lower.find("joint") != std::string::npos;
-}
-
 // Each pole has a single position. Wrap the seam by index so adjacent edges
 // share exactly the same coordinates, including the last longitude.
 std::vector<Triangle> createUnitSphere(const Matrix4f& transform,

@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
         if (frame.size() != 700 * 700) return 2;
         if (std::any_of(frame.begin(), frame.end(), [](const auto& p) { return !p.allFinite(); }))
             return 3;
-        if (std::all_of(frame.begin(), frame.end(), [&](const auto& p) { return p == frame.front(); }))
+        if (std::all_of(frame.begin(), frame.end(), [&](const auto& p) { return p.maxCoeff() < 150; }))
             return 4;
     }
 }

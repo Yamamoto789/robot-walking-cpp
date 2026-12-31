@@ -1,19 +1,27 @@
 # Robot Walking
 
-This is a C++ software-rasterized robot demo. It renders a hierarchical mecha-style character with Phong shading and displays the framebuffer in a real-time GLFW window.
+A C++17 CPU rasterizer and procedural walking rig. This began as a group
+project for a university computer graphics course. After the course, the
+model, motion and lighting were redesigned with AI assistance.
 
-This robot demo began as a group project for a university computer graphics course.
+![Three-quarter view of the articulated robot](docs/three-quarter.png)
 
-## Features
+[Front](docs/front.png) · [Side](docs/side.png) · [Back](docs/back.png) · [Sprint](docs/sprint.png)
 
-- Hierarchical robot model built from primitive parts
-- Mecha-inspired head, torso, waist, backpack, skirt armor, limb armor, and joint details
-- Procedural walk with arm swing, leg motion, knee bending, and waist rotation
-- Keyboard-controlled movement in the scene
-- Software rasterization with Phong shading
-- Real-time display through GLFW
+## Model and motion
 
-The [code audit](AUDIT.md) documents the rendering pipeline, fixes and performance measurements in Traditional Chinese.
+- [Procedural solids](Primitives.cpp) generate beveled plates, tapered shells,
+  wedges, hexagonal fittings, cylinders and thrusters at their final dimensions.
+  [The rig](robert.cpp) builds each side from the same part definitions.
+- [The controller](Walk.cpp) solves two-link leg IK. Shoulder shells follow
+  part of the arm swing, the knee guard bisects flexion, and each skirt plate
+  opens as its thigh advances. Treads roll during swing and level at contact.
+- [The studio](Studio.cpp) uses five surface finishes, three lights, a ground
+  grid and soft analytic contact shadows. The walking view follows translation
+  and smooths high-contrast edges. Paused views use four subpixel samples
+  per pixel on the robot and reuse the static frame until the view changes.
+
+See [the audit](AUDIT.md) for tests, performance and limitations in Traditional Chinese.
 
 ## Credits and permissions
 
@@ -27,14 +35,16 @@ any teaching materials separately before sharing them.
 
 ```bash
 sudo apt update
-sudo apt install -y build-essential cmake libopencv-dev libeigen3-dev libgl1-mesa-dev libglfw3-dev
+sudo apt install -y build-essential cmake libeigen3-dev libgl1-mesa-dev libglfw3-dev
 ```
 
 ### macOS (Homebrew)
 
 ```bash
-brew install cmake opencv eigen glfw
+brew install cmake eigen glfw
 ```
+
+OpenCV is optional. Only the legacy image texture helper uses it.
 
 ## Build
 
@@ -63,6 +73,22 @@ Choose the automatic walk or control the robot with the keyboard.
 - `Esc`: close the window
 - `Shift`: faster movement
 
+In either window, press 1 for front, 2 for three-quarter, 3 for side or
+4 for rear. These keys freeze the current pose and pause the controller.
+Press 0 to resume. F toggles anti-aliasing.
+
+## Export without opening a window
+
+The showcase executable writes a 700 × 700 binary PPM using the same CPU
+renderer. Choose a camera from 0 to 4. Omit the pose for a neutral stance.
+Use a new path to avoid replacing an existing file.
+
+```sh
+./build/showcase 2 robot.ppm
+./build/showcase 3 stride.ppm walk
+./build/showcase 2 sprint.ppm sprint
+```
+
 ## Tests and CPU benchmark
 
 Both controllers share [Walk.cpp](Walk.cpp). With the default CMake configuration
@@ -73,6 +99,7 @@ ctest --test-dir build --output-on-failure
 ./build/animation_tests --benchmark
 ```
 
-The headless tests exercise pole topology, shared-edge coverage and animation.
+Seven headless checks cover solid topology, joint spheres, shared edges,
+animated frames, external part visibility, skirt clearance and studio views.
 The benchmark warms up five frames and reports the mean CPU time for 30 frames
 at a fixed pose. Window presentation and input processing are excluded.

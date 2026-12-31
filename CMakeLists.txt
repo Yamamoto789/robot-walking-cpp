@@ -8,35 +8,39 @@ endif()
 
 project(Walk)
 
-# ==========================================
-# Eigen3 Include Directories for various OS
-# ==========================================
-include_directories(/usr/include/eigen3)          # Standard Linux (Ubuntu, etc.)
-include_directories(/usr/local/include/eigen3)    # Intel Mac
-include_directories(/opt/homebrew/include/eigen3) # Apple Silicon Mac (M1/M2/M3)
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_BUILD_TYPE Release)
 
-find_package(OpenCV REQUIRED)
+find_package(OpenCV QUIET COMPONENTS core imgproc imgcodecs)
 find_package(Eigen3 REQUIRED)
 find_package(OpenGL REQUIRED)
 find_package(glfw3 REQUIRED)
 
-include_directories(${EIGEN3_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
-
 # Build the pose solver and CPU renderer only once for both controllers.
-add_library(walk_core Walk.cpp rasterizer.cpp Triangle.cpp Model.cpp robert.cpp)
+add_library(walk_core Walk.cpp rasterizer.cpp Triangle.cpp Model.cpp robert.cpp Primitives.cpp Studio.cpp)
+if(OpenCV_FOUND)
+    target_compile_definitions(walk_core PUBLIC WALK_WITH_OPENCV)
+    target_include_directories(walk_core PUBLIC ${OpenCV_INCLUDE_DIRS})
+    target_link_libraries(walk_core PUBLIC ${OpenCV_LIBRARIES})
+endif()
 target_include_directories(walk_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(walk_core PUBLIC glfw OpenGL::GL Eigen3::Eigen ${OpenCV_LIBRARIES})
+target_link_libraries(walk_core PUBLIC glfw OpenGL::GL Eigen3::Eigen)
 
-foreach(demo task1 task2)
+foreach(demo task1 task2 showcase)
     add_executable(${demo} ${demo}.cpp)
     target_link_libraries(${demo} PRIVATE walk_core)
 endforeach()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(rig_tests tests/rig.cpp)
+    target_link_libraries(rig_tests PRIVATE walk_core)
+    add_test(NAME exterior_visibility COMMAND rig_tests visibility)
+    add_test(NAME studio_views COMMAND rig_tests views)
+    add_test(NAME skirt_clearance COMMAND rig_tests motion)
+    add_executable(primitive_tests tests/primitives.cpp)
+    target_link_libraries(primitive_tests PRIVATE walk_core)
+    add_test(NAME primitives COMMAND primitive_tests)
     add_executable(geometry_tests tests/geometry.cpp)
     target_link_libraries(geometry_tests PRIVATE walk_core)
     add_test(NAME joint_sphere COMMAND geometry_tests sphere)

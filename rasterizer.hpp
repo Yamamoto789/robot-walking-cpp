@@ -4,6 +4,8 @@
 #include <Eigen/Eigen>
 #include <algorithm>
 #include <optional>
+#include <map>
+#include <functional>
 #include <vector>
 
 #include "Shader.hpp"

@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <array>
-#include <opencv2/opencv.hpp>
 #include <vector>
 
 #include "Shader.hpp"
@@ -504,6 +503,7 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
         Vector2f uv = (t.tex_coords[0] + t.tex_coords[1] + t.tex_coords[2]) / 3.0f;
 
         fragment_shader_payload payload(color, normal, uv, view_lights, texture ? &*texture : nullptr);
+        payload.finish = t.finish;
         payload.view_pos = centroid;
 
         if (shadow) {
@@ -541,6 +541,7 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
             Vector2f uv = t.tex_coords[i];
 
             fragment_shader_payload payload(color, normal, uv, view_lights, texture ? &*texture : nullptr);
+            payload.finish = t.finish;
             payload.view_pos = pos;
 
             if (shadow) {
@@ -592,6 +593,7 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
                         Vector3f interpolated_shadingcoords = interpolate_pc(alpha, beta, gamma, view_pos[0], view_pos[1], view_pos[2], w0, w1, w2, w_reciprocal);
 
                         fragment_shader_payload payload(interpolated_color, interpolated_normal.normalized(), interpolated_texcoords, view_lights, texture ? &*texture : nullptr); 
+                        payload.finish = t.finish;
                         payload.view_pos = interpolated_shadingcoords;
 
                         if (shadow) {

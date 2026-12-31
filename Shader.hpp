@@ -4,6 +4,7 @@
 #include <Eigen/Eigen>
 #include <vector>
 #include "Texture.hpp"
+#include "global.hpp"
 
 // The draw call transforms world-space light positions into the same view space as the
 // surface.
@@ -26,6 +27,7 @@ struct fragment_shader_payload
     Eigen::Vector2f tex_coords;
     const std::vector<light>& view_lights;
     Texture* texture;
+    Finish finish = Finish::Paint;
 
     // To create shadow per light!
     std::vector<int> in_light;

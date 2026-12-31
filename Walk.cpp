@@ -1,8 +1,8 @@
 #include "Walk.hpp"
+#include "Studio.hpp"
 #include <algorithm>
 #include <cctype>
 #include <iostream>
-#include <opencv2/opencv.hpp>
 #include <string>
 #include <vector>
 #include <limits>
@@ -116,66 +116,10 @@ Eigen::Vector3f vertex_shader(const vertex_shader_payload &payload) {
     return payload.position;
 }
 
-// Reflection helper for a unit normal. The active shader uses a halfway vector instead.
-static Eigen::Vector3f reflect(const Eigen::Vector3f &vec, const Eigen::Vector3f &axis) {
-    auto costheta = vec.dot(axis);
-    return (2 * costheta * axis - vec).normalized();
-}
-
-// Blinn-Phong lighting uses view-space positions, so the eye is at the origin. Scale to
-// display RGB only after summing the lights.
-Eigen::Vector3f fragment_shader(const fragment_shader_payload &payload) {
-    Eigen::Vector3f ka = Eigen::Vector3f(0.005, 0.005, 0.005);
-    Eigen::Vector3f kd = payload.color;
-    Eigen::Vector3f ks = Eigen::Vector3f(0.7937, 0.7937, 0.7937);
-
-    Eigen::Vector3f amb_light_intensity{10, 10, 10};
-
-    float p = 150;
-
-    const auto& lights = payload.view_lights;
-    Eigen::Vector3f point = payload.view_pos;
-    Eigen::Vector3f normal = payload.normal.normalized();
-
-    Eigen::Vector3f result_color = {0, 0, 0};
-    Eigen::Vector3f La = ka.cwiseProduct(amb_light_intensity);  // Multiply matching RGB channels.
-
-    const Vector3f v = (-point).normalized();
-    int i = 0;
-    for (auto &light : lights) {
-        // Shadow visibility gates diffuse and specular terms per light.
-        // Ambient illumination is independent of visibility and is added
-        // once after the loop.
-        // An inverse-square falloff needs distance squared, while the angular terms use unit
-        // directions.
-        Vector3f l = (light.position - point).normalized();
-        float r2 = (light.position - point).squaredNorm();
-        Vector3f intensity = light.intensity / r2;
-        Vector3f Ld = kd.cwiseProduct(intensity) * std::max(0.f, normal.dot(l));
-
-        Vector3f h = (l + v).normalized();
-        Vector3f Ls = ks.cwiseProduct(intensity) * std::pow(std::max(0.f, normal.dot(h)), p);
-
-        int in_light = 1;
-        if (payload.in_light.size() > i) {
-            in_light = payload.in_light[i];
-        }
-
-        result_color += (Ld + Ls) * in_light;
-        i++;
-    }
-    result_color += La;
-
-    return result_color * 255.f;
-}
-
 // Application details
 // The CPU rasterizer uses a fixed resolution even on high-density displays.
 const int renderWidth = 700;
 const int renderHeight = 700;
-const char windowName[] = "Walk";
-const Eigen::Vector3f backgroundColor(18.0f, 22.0f, 30.0f);
-
 // Mesh
 std::vector<Triangle> TriangleList;
 
@@ -192,10 +136,31 @@ ModelNode* rKnee;
 ModelNode* rAnkle;
 
 // Environment and rasterizer details
-std::function<Eigen::Vector3f(const fragment_shader_payload&)> active_shader = fragment_shader;
 rst::rasterizer r(renderWidth, renderHeight);
-Eigen::Vector3f eye_pos = {0, 10, 20};
-std::vector<light> lights = {light{{-20, 20, 20}, {1100, 1100, 1100}}};
+static int camera = 0;
+static bool antialias = true;
+void set_camera(int index) { camera = std::clamp(index,0,4); }
+void set_antialias(bool enabled) { antialias=enabled; }
+const ModelNode& current_robot() { return *robert; }
+
+struct Links {
+    ModelNode *skirt, *pauldron, *knee;
+    bool bind(const std::string& side) {
+        const std::string prefix="Robert "+side+" ";
+        skirt=findNodeByName(robert.get(),prefix+"Skirt Hinge");
+        pauldron=findNodeByName(robert.get(),prefix+"Pauldron pivot");
+        knee=findNodeByName(robert.get(),prefix+"Knee linkage");
+        return skirt && pauldron && knee;
+    }
+    void pose(float hipPitch,float kneePitch,float swing) const {
+        // Follow the advancing thigh and bisect the knee bend. A separate
+        // shoulder bearing keeps the outer shell clear of the moving arm.
+        skirt->rotation.x()=-10.f-.77f*std::max(0.f,-hipPitch);
+        knee->rotation.x()=-.5f*kneePitch;
+        pauldron->rotation.x()=swing*.24f;
+    }
+};
+static Links leftLinks, rightLinks;
 
 // Speed is measured in world units per second. Yaw is stored in degrees on the root.
 // Model states for animations (position and orientation (yaw) is already stored in `robert`)
@@ -455,9 +420,14 @@ void update_model(float dx, float dz, float dt, bool speedBoost) {
     lKnee->rotation.x() = leftKneeAngle;
     rKnee->rotation.x() = rightKneeAngle;
 
-    // Keep feet flat on the ground by countering the hip and knee rotations
-    lAnkle->rotation.x() = -(lHip->rotation.x() + lKnee->rotation.x());
-    rAnkle->rotation.x() = -(rHip->rotation.x() + rKnee->rotation.x());
+    // Toe-off and heel approach have opposite pitch. The bound on pitch
+    // scales with actual lift, so the tread returns flat at ground contact.
+    auto roll = [&](float z, float y) {
+        float lift=std::max(0.f,y-groundY);
+        return -46.f*lift*std::clamp((z-neutralFootZ)/(.24f*strideScale),-1.f,1.f);
+    };
+    lAnkle->rotation.x() = -leftHipAngle-leftKneeAngle+roll(gaitState.leftFootZ,gaitState.leftFootY);
+    rAnkle->rotation.x() = -rightHipAngle-rightKneeAngle+roll(gaitState.rightFootZ,gaitState.rightFootY);
 
     // 6. Upper-body motion -------------------------
     // Opposite arm swing: right leg forward => left arm forward.
@@ -474,6 +444,9 @@ void update_model(float dx, float dz, float dt, bool speedBoost) {
 
     lShoulder->rotation.x() = -phase * 22.0f * armScale;
     rShoulder->rotation.x() = phase * 22.0f * armScale;
+
+    leftLinks.pose(leftHipAngle,leftKneeAngle,lShoulder->rotation.x());
+    rightLinks.pose(rightHipAngle,rightKneeAngle,rShoulder->rotation.x());
 
     waistJoint->rotation.y() = phase * 10.0f * waistScale;
     waistJoint->position.x() = robotState.baseWaistX + phase * 0.08f * waistScale;
@@ -499,14 +472,7 @@ const std::vector<Eigen::Vector3f>& rasterize_model() {
     TriangleList.clear();
     collectRobertMeshes(robert.get(), Eigen::Matrix4f::Identity(), TriangleList);
 
-    r.clear(rst::Buffers::Depth);
-    std::fill(r.frame_buffer().begin(), r.frame_buffer().end(), backgroundColor);
-    r.set_view(look_at(eye_pos, Eigen::Vector3f(0, 1.4f, 0), Eigen::Vector3f(0, 1, 0)));
-    r.set_projection(get_projection_matrix(30.0, 1, 0.1, 50));
-    r.set_lights(lights);
-
-    r.set_model(get_model_matrix(0, {0, 1, 0}, {0, 0, 0}));
-    r.draw(TriangleList, true, rst::Shading::Phong);
+    drawStudio(r, TriangleList, *robert, *lAnkle, *rAnkle, camera, antialias);
     return r.frame_buffer();
 }
 
@@ -528,6 +494,8 @@ int run_glfw(const Controller& controller) {
 
     std::vector<unsigned char> color_buffer(renderWidth * renderHeight * 3);
     int frame_count = 0;
+    bool lastAA = false;
+    int renderedCamera = -1;
     float lastFrameTime = glfwGetTime();
 
     while (!glfwWindowShouldClose(window)) {
@@ -535,7 +503,12 @@ int run_glfw(const Controller& controller) {
         glfwPollEvents();
 
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) break;
-        const Movement input = controller(window, {robert->position.x(), robert->position.z()});
+        // Freeze input and route progress while inspecting a pose.
+        for (int key=0;key<=4;++key)
+            if (glfwGetKey(window,GLFW_KEY_0+key)==GLFW_PRESS) set_camera(key);
+        const bool aa = glfwGetKey(window,GLFW_KEY_F)==GLFW_PRESS;
+        if (aa && !lastAA) { set_antialias(!antialias); renderedCamera=-1; }
+        lastAA=aa;
 
         // Get time since last frame
         // Limit one simulation step to 50 ms to bound travel after a long frame or pause.
@@ -543,8 +516,14 @@ int run_glfw(const Controller& controller) {
         float dt = std::min(0.05f, now - lastFrameTime);
         lastFrameTime = now;
 
-        update_model(input.dx, input.dz, dt, input.sprint);
-        rasterize_model();
+        if (!camera) {
+            const Movement input=controller(window,{robert->position.x(),robert->position.z()});
+            update_model(input.dx,input.dz,dt,input.sprint);
+        }
+        if (!camera || camera!=renderedCamera) {
+            rasterize_model();
+            renderedCamera=camera;
+        }
 
         // 5. Collect all pixels from the rasterizer and place them into the OpenGL frame
         // Pack rows as RGB bytes. The negative pixel zoom below flips the top-first CPU
@@ -572,6 +551,7 @@ int run_glfw(const Controller& controller) {
 
         // 8. Swap the current buffer with the hidden buffer to display what we just drew
         glfwSwapBuffers(window);
+        if (camera) glfwWaitEventsTimeout(.05);
 
         if (frame_count % 60 == 0) {
             std::cout << "frame count: " << frame_count << '\n';
@@ -590,7 +570,9 @@ bool initialize_walk() {
     gaitState = {};
     robert = buildRobertModel();
     r.set_vertex_shader(vertex_shader);
-    r.set_fragment_shader(active_shader);
+    r.set_fragment_shader(shadeSurface);
+    set_camera(0);
+    set_antialias(true);
 
     waistJoint = findNodeByName(robert.get(), "Robert Waist Joint");
     lShoulder = findNodeByName(robert.get(), "Robert Left Shoulder Joint");
@@ -602,11 +584,12 @@ bool initialize_walk() {
     rKnee = findNodeByName(robert.get(), "Robert Right Knee Joint");
     rAnkle = findNodeByName(robert.get(), "Robert Right Ankle Joint");
 
-    if (!waistJoint || !lShoulder || !rShoulder || !lHip || !rHip ||
+    if (!leftLinks.bind("Left") || !rightLinks.bind("Right") || !waistJoint || !lShoulder || !rShoulder || !lHip || !rHip ||
         !lKnee || !rKnee || !lAnkle || !rAnkle) {
         std::cerr << "Could not bind the walking rig to its named joints.\n";
         return false;
     }
+    update_model(0,0,0);
     return true;
 }
 

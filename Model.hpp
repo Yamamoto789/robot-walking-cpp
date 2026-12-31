@@ -12,17 +12,19 @@
 
 using namespace Eigen;
 
-// Positions and Euler angles belong to the parent joint frame. Scale only sizes this part.
+// Positions and Euler angles belong to the parent joint frame. Scale records the baked design dimensions.
 struct ModelNode {
     std::string name;
     Vector3f position;
     Vector3f rotation;
     Vector3f scale;
 
-    // Added some additional information
     ModelNode* parent = nullptr;
     bool hasGeometry = false;
     Vector3f color;
+    // Geometry is baked in physical units. Joint transforms never stretch children.
+    std::vector<Triangle> mesh;
+    Finish finish = Finish::Paint;
 
     // The root owns its descendants. A child points back to its parent without extending its
     // lifetime.
@@ -63,5 +65,4 @@ Matrix4f rotationMatrix(const Vector3f& eulerDeg);
 std::vector<Triangle> createUnitCube(const Matrix4f& transform, const Vector3f& color);
 
 // ---- Unit Sphere ----
-bool usesSphereMesh(const std::string& name);
 std::vector<Triangle> createUnitSphere(const Matrix4f& transform, const Vector3f& color, int stacks = 10, int slices = 16);

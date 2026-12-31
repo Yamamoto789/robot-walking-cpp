@@ -21,3 +21,10 @@ int run_walk(const Controller& controller);
 bool initialize_walk();
 void update_model(float dx, float dz, float dt, bool speedBoost = false);
 const std::vector<Eigen::Vector3f>& rasterize_model();
+
+// 0 follows the walker. 1..4 inspect the current pose from fixed headings.
+void set_camera(int index);
+void set_antialias(bool enabled);
+struct ModelNode;
+// Valid after initialization, until the next initialize_walk().
+const ModelNode& current_robot();

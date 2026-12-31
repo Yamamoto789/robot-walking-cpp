@@ -3,6 +3,7 @@
 #define RASTERIZER_TRIANGLE_H
 
 #include "Texture.hpp"
+#include "global.hpp"
 #include <Eigen/Eigen>
 
 using namespace Eigen;
@@ -18,6 +19,7 @@ public:
   Vector2f tex_coords[3]; // texture u,v
   Vector3f normal[3];     // normal vector for each vertex
 
+  Finish finish = Finish::Paint;
   Texture *tex = nullptr;
   Triangle();
 

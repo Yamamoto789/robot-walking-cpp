@@ -3,6 +3,7 @@
 #define RASTERIZER_TEXTURE_H
 #include "global.hpp"
 #include <Eigen/Eigen>
+#ifdef WALK_WITH_OPENCV
 #include <opencv2/opencv.hpp>
 class Texture{
 private:
@@ -31,4 +32,7 @@ public:
     }
 
 };
+#else
+class Texture { public: Texture() = delete; };
+#endif
 #endif //RASTERIZER_TEXTURE_H
