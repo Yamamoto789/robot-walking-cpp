@@ -20,7 +20,7 @@ struct ModelNode {
     Vector3f scale;
 
     // Added some additional information
-    ModelNode* parent;
+    ModelNode* parent = nullptr;
     bool hasGeometry = false;
     Vector3f color;
 
@@ -60,8 +60,8 @@ Matrix4f rotationZ(float degrees);
 Matrix4f rotationMatrix(const Vector3f& eulerDeg);
 
 // ---- Unit Cube ----
-std::vector<Triangle*> createUnitCube(const Matrix4f& transform, const Vector3f& color);
+std::vector<Triangle> createUnitCube(const Matrix4f& transform, const Vector3f& color);
 
 // ---- Unit Sphere ----
 bool usesSphereMesh(const std::string& name);
-std::vector<Triangle*> createUnitSphere(const Matrix4f& transform, const Vector3f& color, int stacks = 10, int slices = 16);
+std::vector<Triangle> createUnitSphere(const Matrix4f& transform, const Vector3f& color, int stacks = 10, int slices = 16);

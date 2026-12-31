@@ -75,7 +75,7 @@ public:
     void set_vertex_shader(
         std::function<Eigen::Vector3f(vertex_shader_payload)> vert_shader);
     void set_fragment_shader(
-        std::function<Eigen::Vector3f(fragment_shader_payload)> frag_shader);
+        std::function<Eigen::Vector3f(const fragment_shader_payload&)> frag_shader);
 
     void set_pixel(const Vector2i& point, const Eigen::Vector3f& color);
 
@@ -83,7 +83,7 @@ public:
 
     void draw(pos_buf_id pos_buffer, ind_buf_id ind_buffer, col_buf_id col_buffer,
               Primitive type, bool culling = false, bool anti_aliasing = false);
-    void draw(std::vector<Triangle*>& TriangleList, bool culling = false,
+    void draw(const std::vector<Triangle>& TriangleList, bool culling = false,
               Shading shading = Shading::Phong, bool shadown=false);
 
     std::vector<Eigen::Vector3f>& frame_buffer() {
@@ -126,7 +126,7 @@ private:
 
     std::optional<Texture> texture;
 
-    std::function<Eigen::Vector3f(fragment_shader_payload)> fragment_shader;
+    std::function<Eigen::Vector3f(const fragment_shader_payload&)> fragment_shader;
     std::function<Eigen::Vector3f(vertex_shader_payload)> vertex_shader;
 
     std::vector<Eigen::Vector3f> frame_buf;

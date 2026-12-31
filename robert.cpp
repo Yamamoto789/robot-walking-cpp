@@ -20,26 +20,29 @@ ModelNode* findNodeByName(ModelNode* node, const std::string& name) {
 // whenever a parent mesh changes size.
 void collectRobertMeshes(const ModelNode* node,
                          const Matrix4f& parentJointWorld,
-                         std::vector<Triangle*>& outTriangles) {
-    Matrix4f S = scalingMatrix(node->scale);
-    Matrix4f T = translationMatrix(node->position);
-    Matrix4f R = rotationMatrix(node->rotation);
-
-    Matrix4f parentTR = parentJointWorld * T * R;
-    Matrix4f full = parentTR * S;
-
+                         std::vector<Triangle>& outTriangles) {
+    const Matrix4f parentTR = parentJointWorld * translationMatrix(node->position)
+                              * rotationMatrix(node->rotation);
     if (node->hasGeometry) {
-        std::vector<Triangle*> part;
-        // A uniform scale keeps the joint round. The unit sphere radius is one, so this value
-        // scales its radius.
-        if (usesSphereMesh(node->name)) {
-            float sphere_diameter = node->scale.mean();
-            Matrix4f sphereTransform = parentTR * scalingMatrix(Vector3f::Constant(sphere_diameter));
-            part = createUnitSphere(sphereTransform, node->color);
-        } else {
-            part = createUnitCube(full, node->color);
+        // Only the pose and color vary. Keep both unit meshes alive across frames.
+        static const auto sphere = createUnitSphere(Matrix4f::Identity(), Vector3f::Ones());
+        static const auto cube = createUnitCube(Matrix4f::Identity(), Vector3f::Ones());
+        const bool round = usesSphereMesh(node->name);
+        const auto& mesh = round ? sphere : cube;
+        const Vector3f size = round ? Vector3f::Constant(node->scale.mean()) : node->scale;
+        const Matrix4f full = parentTR * scalingMatrix(size);
+        // Cube normals are axis-aligned and joint scales are uniform. For both
+        // primitives the rigid part alone maps the unit normals into world space.
+        const auto rotation = parentTR.topLeftCorner<3, 3>();
+        const Vector3f color = node->color / 255.f;
+        for (const auto& face : mesh) {
+            auto& world = outTriangles.emplace_back(face);
+            for (int i = 0; i < 3; ++i) {
+                world.v[i] = full * face.v[i];
+                world.normal[i] = rotation * face.normal[i];
+                world.color[i] = color;
+            }
         }
-        outTriangles.insert(outTriangles.end(), part.begin(), part.end());
     }
 
     for (const auto& child : node->children) {
@@ -47,7 +50,7 @@ void collectRobertMeshes(const ModelNode* node,
     }
 }
 
-// Palette values are in byte units. Triangle::setColor converts them to reflectance.
+// Palette values are in byte units. Mesh collection converts them to reflectance.
 std::unique_ptr<ModelNode> buildRobertModel() {
     const Vector3f cBody(135, 140, 150);
     const Vector3f cDark(85, 90, 100);

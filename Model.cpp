@@ -66,9 +66,9 @@ Matrix4f rotationMatrix(const Vector3f& eulerDeg) {
 
 // ---- Unit Cube ----
 // Bake the transform into twelve triangles. Separate face normals keep cube edges sharp.
-std::vector<Triangle*> createUnitCube(const Matrix4f& transform, const Vector3f& color) {
-    std::vector<Triangle*> triangles;
-    std::vector<Vector3f> vertices = {
+std::vector<Triangle> createUnitCube(const Matrix4f& transform, const Vector3f& color) {
+    std::vector<Triangle> triangles;
+    static const std::vector<Vector3f> vertices = {
         Vector3f(0.5, -0.5, 0.5),
         Vector3f(0.5, -0.5, -0.5),
         Vector3f(-0.5, -0.5, -0.5),
@@ -78,7 +78,7 @@ std::vector<Triangle*> createUnitCube(const Matrix4f& transform, const Vector3f&
         Vector3f(-0.5, 0.5, -0.5),
         Vector3f(-0.5, 0.5, 0.5),
     };
-    int faces[12][3] = {
+    static const int faces[12][3] = {
         {0, 3, 2}, {0, 2, 1},
         {1, 5, 4}, {1, 4, 0},
         {0, 4, 7}, {0, 7, 3},
@@ -87,27 +87,27 @@ std::vector<Triangle*> createUnitCube(const Matrix4f& transform, const Vector3f&
         {4, 5, 6}, {4, 6, 7} 
     };
 
+    triangles.reserve(12);
     for (int i = 0; i < 12; i++) {
-        Triangle* t = new Triangle();
+        Triangle& t = triangles.emplace_back();
         for (int j = 0; j < 3; j++) {
             Vector3f v_local = vertices[faces[i][j]];
             Vector4f v_world = transform * v_local.homogeneous();
-            t->setVertex(j, v_world);
+            t.setVertex(j, v_world);
             
             // Default color, normal, etc. can be set here
-            t->setColor(j, color[0], color[1], color[2]);
+            t.setColor(j, color[0], color[1], color[2]);
         }
         
         // Calculate basic face normal
-        Vector3f a = t->v[0].head<3>();
-        Vector3f b = t->v[1].head<3>();
-        Vector3f c = t->v[2].head<3>();
+        Vector3f a = t.v[0].head<3>();
+        Vector3f b = t.v[1].head<3>();
+        Vector3f c = t.v[2].head<3>();
         Vector3f normal = (b - a).cross(c - a).normalized();
-        t->setNormal(0, normal);
-        t->setNormal(1, normal);
-        t->setNormal(2, normal);
+        t.setNormal(0, normal);
+        t.setNormal(1, normal);
+        t.setNormal(2, normal);
 
-        triangles.push_back(t);
     }
     return triangles;
 }
@@ -121,77 +121,47 @@ bool usesSphereMesh(const std::string& name) {
     return lower.find("joint") != std::string::npos;
 }
 
-// The local radius is one. The caller owns each returned triangle and releases it on mesh
-// rebuild.
-std::vector<Triangle*> createUnitSphere(const Matrix4f& transform,
-                                        const Vector3f& color,
-                                        int stacks,
-                                        int slices) {
-    std::vector<Triangle*> triangles;
-    triangles.reserve(static_cast<size_t>(stacks * slices * 2));
-
-    // Normals transform by the inverse transpose to stay perpendicular under nonuniform
-    // scale.
-    Matrix3f normalMat = transform.block<3, 3>(0, 0).inverse().transpose();
-
-    auto sphereVertex = [](float u, float v) {
-        const float phi = v * static_cast<float>(M_PI);          // 0..pi
-        const float theta = u * 2.0f * static_cast<float>(M_PI); // 0..2pi
-        return Vector3f(std::sin(phi) * std::cos(theta),
-                        std::cos(phi),
-                        std::sin(phi) * std::sin(theta));
-    };
-
-    // Each latitude band shares corner positions with its neighbors. The pole rows collapse
-    // to a point.
-    for (int i = 0; i < stacks; ++i) {
-        float v0 = static_cast<float>(i) / static_cast<float>(stacks);
-        float v1 = static_cast<float>(i + 1) / static_cast<float>(stacks);
-
+// Each pole has a single position. Wrap the seam by index so adjacent edges
+// share exactly the same coordinates, including the last longitude.
+std::vector<Triangle> createUnitSphere(const Matrix4f& transform,
+                                       const Vector3f& color, int stacks, int slices) {
+    if (stacks < 2 || slices < 3) return {};
+    const Matrix3f normalMat = transform.block<3, 3>(0, 0).inverse().transpose();
+    std::vector<Vector3f> points;
+    points.emplace_back(0, 1, 0);
+    for (int i = 1; i < stacks; ++i) {
+        float phi = static_cast<float>(M_PI) * i / stacks;
         for (int j = 0; j < slices; ++j) {
-            float u0 = static_cast<float>(j) / static_cast<float>(slices);
-            float u1 = static_cast<float>(j + 1) / static_cast<float>(slices);
-
-            Vector3f p00 = sphereVertex(u0, v0);
-            Vector3f p10 = sphereVertex(u1, v0);
-            Vector3f p01 = sphereVertex(u0, v1);
-            Vector3f p11 = sphereVertex(u1, v1);
-
-            Vector3f n00 = (normalMat * p00).normalized();
-            Vector3f n10 = (normalMat * p10).normalized();
-            Vector3f n01 = (normalMat * p01).normalized();
-            Vector3f n11 = (normalMat * p11).normalized();
-
-            Vector4f w00 = transform * p00.homogeneous();
-            Vector4f w10 = transform * p10.homogeneous();
-            Vector4f w01 = transform * p01.homogeneous();
-            Vector4f w11 = transform * p11.homogeneous();
-
-            Triangle* t1 = new Triangle();
-            t1->setVertex(0, w00);
-            t1->setVertex(1, w01);
-            t1->setVertex(2, w10);
-            t1->setColor(0, color.x(), color.y(), color.z());
-            t1->setColor(1, color.x(), color.y(), color.z());
-            t1->setColor(2, color.x(), color.y(), color.z());
-            t1->setNormal(0, n00);
-            t1->setNormal(1, n01);
-            t1->setNormal(2, n10);
-            triangles.push_back(t1);
-
-            Triangle* t2 = new Triangle();
-            t2->setVertex(0, w10);
-            t2->setVertex(1, w01);
-            t2->setVertex(2, w11);
-            t2->setColor(0, color.x(), color.y(), color.z());
-            t2->setColor(1, color.x(), color.y(), color.z());
-            t2->setColor(2, color.x(), color.y(), color.z());
-            t2->setNormal(0, n10);
-            t2->setNormal(1, n01);
-            t2->setNormal(2, n11);
-            triangles.push_back(t2);
+            float theta = 2.f * static_cast<float>(M_PI) * j / slices;
+            points.emplace_back(std::sin(phi) * std::cos(theta), std::cos(phi),
+                                std::sin(phi) * std::sin(theta));
         }
     }
+    const int south = static_cast<int>(points.size());
+    points.emplace_back(0, -1, 0);
 
+    std::vector<Triangle> triangles;
+    triangles.reserve(2 * (stacks - 1) * slices);
+    auto emit = [&](int a, int b, int c) {
+        auto& face = triangles.emplace_back();
+        int corner = 0;
+        for (int index : {a, b, c}) {
+            const auto& p = points[index];
+            face.setVertex(corner, transform * p.homogeneous());
+            face.setNormal(corner, (normalMat * p).normalized());
+            face.setColor(corner++, color.x(), color.y(), color.z());
+        }
+    };
+    for (int j = 0; j < slices; ++j) {
+        int left = 1 + j, right = 1 + (j + 1) % slices;
+        emit(0, right, left);
+        for (int i = 1; i < stacks - 1; ++i) {
+            emit(left, right, left + slices);
+            emit(right, right + slices, left + slices);
+            left += slices;
+            right += slices;
+        }
+        emit(left, right, south);
+    }
     return triangles;
 }

@@ -25,10 +25,23 @@ find_package(glfw3 REQUIRED)
 
 include_directories(${EIGEN3_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
 
-# Both programs link the same CPU renderer. Only the entry point chooses how to drive the
-# pose.
-add_executable(task1 task1.cpp rasterizer.hpp rasterizer.cpp global.hpp Triangle.hpp Triangle.cpp Texture.hpp Shader.hpp Model.hpp Model.cpp robert.hpp robert.cpp)
-target_link_libraries(task1 glfw OpenGL::GL ${OpenCV_LIBRARIES})
+# Build the pose solver and CPU renderer only once for both controllers.
+add_library(walk_core Walk.cpp rasterizer.cpp Triangle.cpp Model.cpp robert.cpp)
+target_include_directories(walk_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(walk_core PUBLIC glfw OpenGL::GL Eigen3::Eigen ${OpenCV_LIBRARIES})
 
-add_executable(task2 task2.cpp rasterizer.hpp rasterizer.cpp global.hpp Triangle.hpp Triangle.cpp Texture.hpp Shader.hpp Model.hpp Model.cpp robert.hpp robert.cpp)
-target_link_libraries(task2 glfw OpenGL::GL ${OpenCV_LIBRARIES})
+foreach(demo task1 task2)
+    add_executable(${demo} ${demo}.cpp)
+    target_link_libraries(${demo} PRIVATE walk_core)
+endforeach()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(geometry_tests tests/geometry.cpp)
+    target_link_libraries(geometry_tests PRIVATE walk_core)
+    add_test(NAME joint_sphere COMMAND geometry_tests sphere)
+    add_test(NAME shared_edges COMMAND geometry_tests edges)
+    add_executable(animation_tests tests/animation.cpp)
+    target_link_libraries(animation_tests PRIVATE walk_core)
+    add_test(NAME animated_frames COMMAND animation_tests)
+endif()

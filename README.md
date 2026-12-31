@@ -13,7 +13,7 @@ This robot demo began as a group project for a university computer graphics cour
 - Software rasterization with Phong shading
 - Real-time display through GLFW
 
-The [code audit](AUDIT.md) documents the rendering pipeline, reproducible issues and optimization experiments in Traditional Chinese.
+The [code audit](AUDIT.md) documents the rendering pipeline, fixes and performance measurements in Traditional Chinese.
 
 ## Credits and permissions
 
@@ -62,3 +62,17 @@ Choose the automatic walk or control the robot with the keyboard.
 - `D`: move right
 - `Esc`: close the window
 - `Shift`: faster movement
+
+## Tests and CPU benchmark
+
+Both controllers share [Walk.cpp](Walk.cpp). With the default CMake configuration
+run these commands from the project root after building.
+
+```sh
+ctest --test-dir build --output-on-failure
+./build/animation_tests --benchmark
+```
+
+The headless tests exercise pole topology, shared-edge coverage and animation.
+The benchmark warms up five frames and reports the mean CPU time for 30 frames
+at a fixed pose. Window presentation and input processing are excluded.

@@ -11,7 +11,7 @@ std::unique_ptr<ModelNode> buildRobertModel();
 // Visible nodes whose names contain "joint" (case insensitive) use spheres. Others use cubes.
 void collectRobertMeshes(const ModelNode* node,
                          const Matrix4f& parentJointWorld,
-                         std::vector<Triangle*>& outTriangles);
+                         std::vector<Triangle>& outTriangles);
 
 // Used to extract specific nodes from the robot model.
 ModelNode* findNodeByName(ModelNode* node, const std::string& name);

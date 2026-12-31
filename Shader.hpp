@@ -12,16 +12,11 @@ struct light {
     Eigen::Vector3f intensity;
 };
 
-// A payload owns its light and visibility lists but only borrows the optional texture. An
-// empty visibility list means all lights contribute.
+// The shader runs synchronously during draw. Borrow that draw's view-space
+// lights instead of allocating a separate vector for every visible pixel.
 struct fragment_shader_payload
 {
-    fragment_shader_payload()
-    {
-        texture = nullptr;
-    }
-
-    fragment_shader_payload(const Eigen::Vector3f& col, const Eigen::Vector3f& nor,const Eigen::Vector2f& tc, const std::vector<light> vl, Texture* tex) :
+    fragment_shader_payload(const Eigen::Vector3f& col, const Eigen::Vector3f& nor,const Eigen::Vector2f& tc, const std::vector<light>& vl, Texture* tex) :
          color(col), normal(nor), tex_coords(tc), view_lights(vl), texture(tex) {}
 
 
@@ -29,7 +24,7 @@ struct fragment_shader_payload
     Eigen::Vector3f color;
     Eigen::Vector3f normal;
     Eigen::Vector2f tex_coords;
-    std::vector<light> view_lights;
+    const std::vector<light>& view_lights;
     Texture* texture;
 
     // To create shadow per light!

@@ -140,40 +140,61 @@ auto to_vec4(const Eigen::Vector3f &v3, float w = 1.0f) {
     return Vector4f(v3.x(), v3.y(), v3.z(), w);
 }
 
-// All edge signs must agree. Strict comparisons currently exclude a sample exactly on any
-// edge.
-static bool insideTriangle(float x, float y, const Vector4f *_v) {
-    Vector3f v[3];
-    for (int i = 0; i < 3; i++)
-        v[i] = {_v[i].x(), _v[i].y(), 1.0};
-    Vector3f p(x, y, 1.);
-    Vector3f f0, f1, f2;
-    f0 = (p - v[0]).cross(v[1] - v[0]);
-    f1 = (p - v[1]).cross(v[2] - v[1]);
-    f2 = (p - v[2]).cross(v[0] - v[2]);
-    if (f0.dot(f1) > 0 && f1.dot(f2) > 0)
-        return true;
-    return false;
-}
+// For a y-up viewport a counterclockwise triangle owns downward edges
+// and horizontal edges directed left. Reverse the rule for clockwise input.
+// Canonical endpoint order makes both faces evaluate a shared edge identically.
+struct Coverage {
+    struct Edge {
+        double x, y, dx, dy, sign;
+        bool inclusive;
+        double evaluate(double px, double py) const {
+            return sign * (dx * (py - y) - dy * (px - x));
+        }
+    };
+    Edge edges[3];
+    double area;
 
-// These screen-space weights require a nonzero projected area. They sum to one inside the
-// triangle.
-static std::tuple<float, float, float> computeBarycentric2D(float x, float y, const Vector4f *v) {
-    float c1 = (x * (v[1].y() - v[2].y()) + (v[2].x() - v[1].x()) * y + v[1].x() * v[2].y() - v[2].x() * v[1].y()) /
-               (v[0].x() * (v[1].y() - v[2].y()) + (v[2].x() - v[1].x()) * v[0].y() + v[1].x() * v[2].y() -
-                v[2].x() * v[1].y());
-    float c2 = (x * (v[2].y() - v[0].y()) + (v[0].x() - v[2].x()) * y + v[2].x() * v[0].y() - v[0].x() * v[2].y()) /
-               (v[1].x() * (v[2].y() - v[0].y()) + (v[0].x() - v[2].x()) * v[1].y() + v[2].x() * v[0].y() -
-                v[0].x() * v[2].y());
-    float c3 = (x * (v[0].y() - v[1].y()) + (v[1].x() - v[0].x()) * y + v[0].x() * v[1].y() - v[1].x() * v[0].y()) /
-               (v[2].x() * (v[0].y() - v[1].y()) + (v[1].x() - v[0].x()) * v[2].y() + v[0].x() * v[1].y() -
-                v[1].x() * v[0].y());
-    return {c1, c2, c3};
-}
+    explicit Coverage(const Vector4f* vertices) {
+        for (int i = 0; i < 3; ++i) {
+            const auto& a = vertices[(i + 1) % 3];
+            const auto& b = vertices[(i + 2) % 3];
+            bool forward = a.y() < b.y() || (a.y() == b.y() && a.x() < b.x());
+            const auto& lo = forward ? a : b;
+            const auto& hi = forward ? b : a;
+            edges[i] = {lo.x(), lo.y(), double(hi.x()) - lo.x(), double(hi.y()) - lo.y(),
+                        forward ? 1.0 : -1.0, false};
+        }
+        area = edges[0].evaluate(vertices[0].x(), vertices[0].y());
+        for (auto& edge : edges) {
+            if (area < 0) edge.sign = -edge.sign;
+            edge.inclusive = edge.sign < 0;
+        }
+        area = std::abs(area);
+    }
+
+    // Reuse the three edge functions as barycentric numerators.
+    bool sample(double x, double y, float& a, float& b, float& c) const {
+        if (!(area > 0)) return false;
+        double weights[3];
+        for (int i = 0; i < 3; ++i) {
+            weights[i] = edges[i].evaluate(x, y);
+            if (weights[i] < 0 || (weights[i] == 0 && !edges[i].inclusive)) return false;
+        }
+        a = weights[0] / area;
+        b = weights[1] / area;
+        c = weights[2] / area;
+        return true;
+    }
+};
 
 // The indexed path interpolates vertex colors and optionally resolves four depth samples per
 // pixel.
 void rst::rasterizer::draw(pos_buf_id pos_buffer, ind_buf_id ind_buffer, col_buf_id col_buffer, Primitive type, bool culling, bool anti_aliasing) {
+    // The robot uses the single-sample path. Allocate SSAA storage only on demand.
+    if (anti_aliasing && ssaa_frame_buf.empty()) {
+        ssaa_frame_buf.assign(4 * frame_buf.size(), Vector3f::Zero());
+        ssaa_depth_buf.assign(4 * frame_buf.size(), std::numeric_limits<float>::infinity());
+    }
     auto &buf = pos_buf[pos_buffer.pos_id];
     auto &ind = ind_buf[ind_buffer.ind_id];
     auto &col = col_buf[col_buffer.col_id];
@@ -243,7 +264,7 @@ void rst::rasterizer::draw(pos_buf_id pos_buffer, ind_buf_id ind_buffer, col_buf
 
 // The animated model uses this path. Project positions for coverage while retaining view
 // coordinates for lighting.
-void rst::rasterizer::draw(std::vector<Triangle *> &TriangleList, bool culling, rst::Shading shading, bool shadow) {
+void rst::rasterizer::draw(const std::vector<Triangle>& TriangleList, bool culling, rst::Shading shading, bool shadow) {
     float f1 = (50 - 0.1) / 2.0;
     float f2 = (50 + 0.1) / 2.0;
 
@@ -257,10 +278,12 @@ void rst::rasterizer::draw(std::vector<Triangle *> &TriangleList, bool culling, 
         viewspace_lights.push_back(view_space_light);
     }
 
+    const Eigen::Matrix4f modelView = view * model;
+    const Eigen::Matrix4f inv_trans = modelView.inverse().transpose();
     for (const auto &t : TriangleList) {
-        Triangle newtri = *t;
+        Triangle newtri = t;
 
-        std::array<Eigen::Vector4f, 3> mm{(view * model * t->v[0]), (view * model * t->v[1]), (view * model * t->v[2])};
+        std::array<Eigen::Vector4f, 3> mm{(modelView * t.v[0]), (modelView * t.v[1]), (modelView * t.v[2])};
 
         std::array<Eigen::Vector3f, 3> viewspace_pos;
 
@@ -286,7 +309,7 @@ void rst::rasterizer::draw(std::vector<Triangle *> &TriangleList, bool culling, 
 
         // Divide only xyz. The original clip w is needed later to reconstruct attributes at a
         // pixel.
-        Eigen::Vector4f v[] = {mvp * t->v[0], mvp * t->v[1], mvp * t->v[2]};
+        Eigen::Vector4f v[] = {mvp * t.v[0], mvp * t.v[1], mvp * t.v[2]};
         // Homogeneous division
         for (auto &vec : v) {
             vec.x() /= vec.w();
@@ -294,10 +317,8 @@ void rst::rasterizer::draw(std::vector<Triangle *> &TriangleList, bool culling, 
             vec.z() /= vec.w();
         }
 
-        // This matrix depends on draw state alone and can be shared across triangles.
-        Eigen::Matrix4f inv_trans = (view * model).inverse().transpose();
-        Eigen::Vector4f n[] = {inv_trans * to_vec4(t->normal[0], 0.0f), inv_trans * to_vec4(t->normal[1], 0.0f),
-                               inv_trans * to_vec4(t->normal[2], 0.0f)};
+        Eigen::Vector4f n[] = {inv_trans * to_vec4(t.normal[0], 0.0f), inv_trans * to_vec4(t.normal[1], 0.0f),
+                               inv_trans * to_vec4(t.normal[2], 0.0f)};
 
         // Viewport transformation
         for (auto &vert : v) {
@@ -362,6 +383,7 @@ static Eigen::Vector2f interpolate_pc(float alpha, float beta, float gamma,
 // indices.
 void rst::rasterizer::rasterize_triangle(const Triangle &t, bool anti_aliasing) {
     auto v = t.toVector4();
+    const Coverage coverage(t.v);
 
     // 1. Find out the bounding box of current triangle.
     float min_x = std::min({v[0].x(), v[1].x(), v[2].x()});
@@ -378,9 +400,8 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, bool anti_aliasing) 
     for (int x = x_s; x <= x_e; x++) {
         for (int y = y_s; y <= y_e; y++) {
             if (!anti_aliasing) {
-                if (insideTriangle(x + 0.5, y + 0.5, t.v)) {
-                    // 3. If so, get the interpolated z value.
-                    auto[alpha, beta, gamma] = computeBarycentric2D(x+0.5, y+0.5, t.v);
+                float alpha, beta, gamma;
+                if (coverage.sample(x + 0.5, y + 0.5, alpha, beta, gamma)) {
                     float w_reciprocal = 1.0/(alpha / v[0].w() + beta / v[1].w() + gamma / v[2].w());
                     float z_interpolated = alpha * v[0].z() / v[0].w() + beta * v[1].z() / v[1].w() + gamma * v[2].z() / v[2].w();
                     z_interpolated *= w_reciprocal;
@@ -402,8 +423,8 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, bool anti_aliasing) 
             for (int i = 0; i < 4; i++) {
                 float sx = x + offsets[i][0];
                 float sy = y + offsets[i][1];
-                if (insideTriangle(sx, sy, t.v)) {
-                    auto[alpha, beta, gamma] = computeBarycentric2D(sx, sy, t.v);
+                float alpha, beta, gamma;
+                if (coverage.sample(sx, sy, alpha, beta, gamma)) {
                     float w_reciprocal = 1.0/(alpha / v[0].w() + beta / v[1].w() + gamma / v[2].w());
                     float z_interpolated = alpha * v[0].z() / v[0].w() + beta * v[1].z() / v[1].w() + gamma * v[2].z() / v[2].w();
                     z_interpolated *= w_reciprocal;
@@ -424,6 +445,7 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, bool anti_aliasing) 
 void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eigen::Vector3f, 3> &view_pos,
                                          const std::vector<light> &view_lights, rst::Shading shading, bool shadow) {
     auto v = t.toVector4();
+    const Coverage coverage(t.v);
     
     // Function that checks if a specific point is `in_light` for each light
     // Shadow matrices and depth maps must share light order, viewport size and depth range.
@@ -494,8 +516,8 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
 
         for (int x = x_s; x <= x_e; x++) {
             for (int y = y_s; y <= y_e; y++) {
-                if (insideTriangle(x + 0.5, y + 0.5, t.v)) {
-                    auto[alpha, beta, gamma] = computeBarycentric2D(x+0.5, y+0.5, t.v);
+                float alpha, beta, gamma;
+                if (coverage.sample(x + 0.5, y + 0.5, alpha, beta, gamma)) {
                     float w_reciprocal = 1.0/(alpha / v[0].w() + beta / v[1].w() + gamma / v[2].w());
                     float z_interpolated = alpha * v[0].z() / v[0].w() + beta * v[1].z() / v[1].w() + gamma * v[2].z() / v[2].w();
                     z_interpolated *= w_reciprocal;
@@ -532,8 +554,8 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
         
         for (int x = x_s; x <= x_e; x++) {
             for (int y = y_s; y <= y_e; y++) {
-                if (insideTriangle(x + 0.5, y + 0.5, t.v)) {
-                    auto[alpha, beta, gamma] = computeBarycentric2D(x+0.5, y+0.5, t.v);
+                float alpha, beta, gamma;
+                if (coverage.sample(x + 0.5, y + 0.5, alpha, beta, gamma)) {
                     float w_reciprocal = 1.0/(alpha / v[0].w() + beta / v[1].w() + gamma / v[2].w());
                     float z_interpolated = alpha * v[0].z() / v[0].w() + beta * v[1].z() / v[1].w() + gamma * v[2].z() / v[2].w();
                     z_interpolated *= w_reciprocal;
@@ -552,8 +574,8 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
         // before lighting.
         for (int x = x_s; x <= x_e; x++) {
             for (int y = y_s; y <= y_e; y++) {
-                if (insideTriangle(x + 0.5, y + 0.5, t.v)) {
-                    auto[alpha, beta, gamma] = computeBarycentric2D(x+0.5, y+0.5, t.v);
+                float alpha, beta, gamma;
+                if (coverage.sample(x + 0.5, y + 0.5, alpha, beta, gamma)) {
                     float w0 = t.v[0].w();
                     float w1 = t.v[1].w();
                     float w2 = t.v[2].w();
@@ -634,13 +656,11 @@ void rst::rasterizer::clear(rst::Buffers buff) {
     }
 }
 
-// Reserve one display sample and four optional subpixel samples per pixel.
+// Only the indexed path can request supersampling.
 rst::rasterizer::rasterizer(int w, int h) : width(w), height(h) {
     frame_buf.resize(w * h);
     depth_buf.resize(w * h);
     shadow_buf.resize(w * h);
-    ssaa_frame_buf.resize(4 * w * h);
-    ssaa_depth_buf.resize(4 * w * h);
     texture = std::nullopt;
 }
 
@@ -660,6 +680,6 @@ void rst::rasterizer::set_vertex_shader(std::function<Eigen::Vector3f(vertex_sha
     vertex_shader = vert_shader;
 }
 
-void rst::rasterizer::set_fragment_shader(std::function<Eigen::Vector3f(fragment_shader_payload)> frag_shader) {
+void rst::rasterizer::set_fragment_shader(std::function<Eigen::Vector3f(const fragment_shader_payload&)> frag_shader) {
     fragment_shader = frag_shader;
 }
