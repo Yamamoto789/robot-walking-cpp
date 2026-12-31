@@ -1,4 +1,6 @@
 #include "Scenarios.hpp"
+#include "LastStand.hpp"
+#include "Primitives.hpp"
 #include "Plant.hpp"
 #include "robert.hpp"
 #include <iomanip>
@@ -36,15 +38,17 @@ void emit(const ModelNode& node, int parent, int& next) {
 
 // Use the same preorder indices as the geometry stream, sampling only
 // pivots. The static mesh vertices stay local to the animated hierarchy.
-void pose(const ModelNode& node, int& next) {
+void pose(const ModelNode& node, int& next,float beam=0) {
     const int id=next++;
     if(!node.hasGeometry) {
         Vector3f p=node.position;
         if(id==0) p.y()-=groundPlane;
         const auto q=Quaternionf(rotationMatrix(node.rotation).topLeftCorner<3,3>()).normalized();
-        std::cout<<id<<' '<<p.transpose()<<' '<<q.coeffs().transpose()<<'\n';
+        std::cout<<id<<' '<<p.transpose()<<' '<<q.coeffs().transpose();
+        if(node.name=="Robert Muzzle") std::cout<<' '<<beam;
+        std::cout<<'\n';
     }
-    for(const auto& child:node.children) pose(*child,next);
+    for(const auto& child:node.children) pose(*child,next,beam);
 }
 
 bool clip(const char* name,bool turn,PlantConfig config={},int failure=-1) {
@@ -69,6 +73,29 @@ bool clip(const char* name,bool turn,PlantConfig config={},int failure=-1) {
 
 int main(int argc,char** argv) {
     std::cout << std::setprecision(9);
+    if(argc==2 && std::string(argv[1])=="--last-stand") {
+        LastStand scene;
+        int next=0;
+        // A GLB viewer has no film-space bloom. Add a short emissive
+        // cylinder rooted at the muzzle and animate its scale instead.
+        auto tip=scene.part("Muzzle");
+        tip->mesh=radialPart(.052f,.055f,3.6f,16);
+        for(auto& face:tip->mesh) for(auto& v:face.v) v.y()-=1.8f;
+        tip->finish=Finish::Sensor;
+        tip->color={255,157,118};
+        emit(*scene.rig,-1,next);
+        return std::cout ? 0:1;
+    }
+    if(argc==2 && std::string(argv[1])=="--last-stand-clip") {
+        LastStand scene;
+        std::cout<<"clip LastStand "<<LastStand::hz<<"\n";
+        for(int i=0;i<=LastStand::ticks;i++) {
+            int next=0;
+            pose(*scene.rig,next,scene.beam());
+            scene.advance();
+        }
+        return std::cout ? 0:1;
+    }
     if(argc==2 && std::string(argv[1])=="--clips") {
         if(!clip("Sprint",false) || !clip("Pivot",true) ||
            !clip("SoftGround",false,{Terrain::Clay}) ||

@@ -1,4 +1,5 @@
 #include "Walk.hpp"
+#include "LastStand.hpp"
 #include "Dynamics.hpp"
 #include "Plant.hpp"
 #include "Fall.hpp"
@@ -354,6 +355,22 @@ static bool loadView=false;
 const Dynamics& current_dynamics() { return balance.state; }
 void set_load_view(bool enabled) { loadView=enabled; }
 static ModelNode *pelvis,*neck,*pack;
+static std::unique_ptr<ModelNode> helmetDebris;
+static HelmetFlight helmetMotion;
+
+bool eject_head() {
+    if(!neck || helmetDebris || plant.state.failure!=Failure::None) return false;
+    for(auto it=neck->children.begin();it!=neck->children.end();++it) {
+        if((*it)->name!="Robert Head") continue;
+        helmetMotion.launch(it->get());
+        helmetDebris=std::move(*it);
+        neck->children.erase(it);
+        helmetDebris->parent=nullptr;
+        helmetMotion.step(helmetDebris.get(),0);
+        return true;
+    }
+    return false;
+}
 
 float wrap_angle(float angle) {
     while (angle > 180.0f) angle -= 360.0f;
@@ -592,7 +609,10 @@ static void advancePose(float dx,float dz,float dt,bool speedBoost) {
 void update_model(float dx,float dz,float dt,bool speedBoost) {
     if(dt<=0) return;
     const int steps=std::max(1,int(std::ceil(dt*120.f)));
-    for(int i=0;i<steps;++i) advancePose(dx,dz,dt/steps,speedBoost);
+    for(int i=0;i<steps;++i) {
+        advancePose(dx,dz,dt/steps,speedBoost);
+        if(helmetDebris) helmetMotion.step(helmetDebris.get(),dt/steps);
+    }
 }
 
 // Rebuild world-space geometry after posing. TriangleList owns the allocations, while draw
@@ -601,6 +621,9 @@ const std::vector<Eigen::Vector3f>& rasterize_model() {
     TriangleList.clear();
     collectRobertMeshes(robert.get(), Eigen::Matrix4f::Identity(), TriangleList);
 
+    // The rasterizer expects vertices in front of its near plane.
+    if(helmetDebris && (helmetDebris->position-robert->position).norm()<(camera==5?3.f:12.f))
+        collectRobertMeshes(helmetDebris.get(),Matrix4f::Identity(),TriangleList);
     drawStudio(r, TriangleList, *robert, *lAnkle, *rAnkle, camera, antialias,balance.state,loadView);
     return r.frame_buffer();
 }
@@ -624,7 +647,7 @@ int run_glfw(const Controller& controller) {
     std::vector<unsigned char> color_buffer(renderWidth * renderHeight * 3);
     int frame_count = 0;
     bool lastAA = false, lastLoad = false, lastSoil=false, lastPower=false, lastPump=false;
-    bool lastReset=false, lastTrip=false, lastLine=false, lastFrame=false;
+    bool lastHead=false, lastReset=false, lastTrip=false, lastLine=false, lastFrame=false;
     int renderedCamera = -1;
     float lastFrameTime = glfwGetTime();
 
@@ -647,6 +670,9 @@ int run_glfw(const Controller& controller) {
         }
         lastLoad=loadKey;
         // Rising-edge controls also work in the paused inspection views.
+        const bool release=glfwGetKey(window,GLFW_KEY_N)==GLFW_PRESS;
+        if(release && !lastHead && eject_head()) renderedCamera=-1;
+        lastHead=release;
         const bool reset=glfwGetKey(window,GLFW_KEY_R)==GLFW_PRESS;
         const bool trip=glfwGetKey(window,GLFW_KEY_B)==GLFW_PRESS;
         const bool line=glfwGetKey(window,GLFW_KEY_V)==GLFW_PRESS;
@@ -761,6 +787,8 @@ int run_glfw(const Controller& controller) {
 // Bind pointers once after building the tree. Joint names must match the model definition
 // exactly.
 bool initialize_walk() {
+    helmetDebris.reset();
+    helmetMotion=HelmetFlight{};
     gait = {};
     robert = buildRobertModel();
     r.set_vertex_shader(vertex_shader);

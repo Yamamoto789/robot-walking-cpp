@@ -59,6 +59,9 @@ def animation_tracks(lines, doc, binary, add):
         node = int(fields[0])
         pos = tuple(map(float, fields[1:4]))
         q = tuple(map(float, fields[4:8]))
+        if len(fields) == 9:
+            strength = float(fields[8])
+            tracks.setdefault((node, "scale"), []).append((strength,) * 3)
         rotations = tracks.setdefault((node, "rotation"), [])
         # Equivalent quaternions have opposite signs. Keep adjacent keys
         # in the same hemisphere across the +/-180 degree heading seam.
@@ -116,6 +119,8 @@ def convert(lines, motion=None):
         node = dict(name=name, translation=list(map(float, fields[1:4])),
                     rotation=list(map(float, fields[4:8])))
         node_id = add("nodes", node)
+        if name == "Muzzle":
+            node["scale"] = [0, 0, 0]
         if parent >= 0:
             doc["nodes"][parent].setdefault("children", []).append(node_id)
         if not count:
@@ -160,6 +165,8 @@ def check_materials(blob):
         if coats[part]["name"] != expected:
             raise ValueError(f"{part} should use {expected}")
     sensors = {"Rear beacon", "Left Sensor glint", "Right Sensor glint"}
+    if "Muzzle" in coats:
+        sensors.add("Muzzle")
     for name, coat in coats.items():
         emits = any(coat.get("emissiveFactor", []))
         if emits != (name in sensors) or emits != (coat["name"] == "sensor"):
@@ -173,31 +180,39 @@ def check_materials(blob):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
-    parser.add_argument("--motion", action="store_true", help="Include the four gait and four failure clips")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--last-stand", action="store_true", help="Export the independent head-loss scene")
+    modes.add_argument("--motion", action="store_true", help="Include the four gait and four failure clips")
     destination = parser.add_mutually_exclusive_group(required=True)
     destination.add_argument("--check", action="store_true")
     destination.add_argument("--output", type=Path)
     args = parser.parse_args()
-    data = subprocess.check_output([str(args.executable.resolve())], text=True)
+    command = [str(args.executable.resolve())]
+    data = subprocess.check_output(command + (["--last-stand"] if args.last_stand else []), text=True)
     motion = None
-    if args.motion:
-        motion = subprocess.check_output([str(args.executable.resolve()), "--clips"],
+    if args.motion or args.last_stand:
+        clip = "--last-stand-clip" if args.last_stand else "--clips"
+        motion = subprocess.check_output(command + [clip],
                                          text=True).splitlines()
     glb = convert(iter(data.splitlines()), motion)
     if args.check:
         check_materials(glb)
-        if args.motion:
+        if args.motion or args.last_stand:
             size = struct.unpack_from("<I", glb, 12)[0]
             doc = json.loads(glb[20:20+size])
-            if [c["name"] for c in doc["animations"]] != [
+            names = ["LastStand"] if args.last_stand else [
                     "Sprint", "Pivot", "SoftGround", "ReducedPower",
-                    "Trip", "SectionLoss", "LineBreak", "Washout"]:
+                    "Trip", "SectionLoss", "LineBreak", "Washout"]
+            if [c["name"] for c in doc["animations"]] != names:
                 raise ValueError("Missing motion clips")
             for clip in doc["animations"]:
                 targets = {(doc["nodes"][c["target"]["node"]]["name"], c["target"]["path"])
                            for c in clip["channels"]}
                 required = {("Pack mount", "rotation"), ("Left Hip Joint", "rotation"),
                             ("Lower Torso", "translation"), ("Pelvis", "translation")}
+                if args.last_stand:
+                    required.update({("Muzzle", "scale"), ("Head", "translation"), ("Head", "rotation"),
+                                     ("Right Shoulder Joint", "rotation"), ("Projector", "rotation")})
                 if clip["name"] == "SectionLoss":
                     required.add(("Left Knee linkage", "translation"))
                 if clip["name"] == "Pivot":

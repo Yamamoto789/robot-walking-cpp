@@ -19,6 +19,8 @@ int run_walk(const Controller& controller);
 // Headless entry points for regression tests and CPU benchmarks. Initialize
 // once before stepping. A frame view remains valid until the next draw.
 bool initialize_walk();
+// Detach the helmet once. Movement and steering remain enabled.
+bool eject_head();
 void update_model(float dx, float dz, float dt, bool speedBoost = false);
 // Ground distance required to brake from the current speed.
 float stopping_distance();

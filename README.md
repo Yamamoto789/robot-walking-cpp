@@ -8,7 +8,7 @@ model, motion and lighting were redesigned with AI assistance.
 
 [Front](docs/front.png) · [Side](docs/side.png) · [Back](docs/back.png) · [Rear quarter](docs/rear-quarter.png) · [Sprint](docs/sprint.png) · [Helmet detail](docs/portrait.png)
 
-[Download the rig with eight animations](docs/Robot-Mechanics.glb?raw=true) · [Build and run](#build) · [Controls](#keyboard-controls) · [Failure replays](#failure-replays)
+[Download the rig with eight animations](docs/Robot-Mechanics.glb?raw=true) · [Build and run](#build) · [Controls](#keyboard-controls) · [Failure replays](#failure-replays) · [Last Stand](#last-stand)
 
 ## Model and motion
 
@@ -204,6 +204,52 @@ These reduced models omit triangle-level self-contact, crack propagation,
 debris recoil, pore flow and full continuum mechanics. Their assumed
 parameters are for animation only and cannot validate machine safety.
 
+## Last Stand
+
+[<img src="docs/Last-Stand.png" width="640" alt="The headless robot braces and fires upward against a red sky">](docs/Last-Stand.mp4?raw=true)
+
+[Watch the 11-second film with sound](docs/Last-Stand.mp4?raw=true) · [Download the animated GLB](docs/Last-Stand.glb?raw=true) · [Full-resolution still](docs/Last-Stand.png)
+
+Press **N** in the live viewer to eject the head. Its shell tumbles under
+gravity while the lower body continues to respond to WASD and Shift.
+Press **R** to rebuild the complete machine. Ejection is disabled after
+the controller has already handed over to passive falling.
+
+[LastStand.cpp](LastStand.cpp) choreographs a separate 11-second sequence.
+After losing its head, the machine keeps walking, steps outward, braces
+against recoil and fires vertically. The sequence uses the original
+120 Hz walking controller with a separate display rig. The controller
+retains its nominal inertia and mass. Helmet debris collides with the
+floor only. The release impulse and firing recoil are art-directed.
+
+Export this clip separately to keep the standard eight-clip file intact.
+The GLB contains the moving helmet, rifle and emissive beam. The C++ film
+renderer cuts between eight views of the same motion. The face insert
+holds through impact, then a low camera follows the next footfall.
+A broken green hangar frames the bracing shot. The camera tilts up with
+the rifle before cutting wide for the pink beam and fire behind the hull.
+
+[The sound generator](stand_foley.py) synthesizes each motor, latch,
+footfall and arc from oscillators and filtered noise. The mix drops
+away before the shot at 8.4 seconds. A descending rotor sound and
+progressively darker echoes follow the muzzle flash. There are no
+sampled recordings or music in the film.
+
+```sh
+python3 export_glb.py ./build/export_model --last-stand --output Last-Stand.glb
+python3 export_glb.py ./build/export_model --last-stand --check
+```
+
+The optional movie workflow needs FFmpeg. NumPy generates the mechanical
+sound effects. Use a binary-safe shell for the raw RGB stream. The three
+arguments are first frame, exclusive end frame and render width in pixels.
+The height is three quarters of the width. Use a multiple of eight.
+
+```sh
+python3 stand_foley.py effects.wav
+./build/last_stand 0 330 1920 | ffmpeg -f rawvideo -framerate 30 -s 1920x1440 -pix_fmt rgb24 -i - -i effects.wav -vf scale=1440:1080:flags=lanczos -c:v libx264 -preset fast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart Last-Stand.mp4
+```
+
 ## Keyboard controls
 
 - `W`: move forward
@@ -212,6 +258,8 @@ parameters are for animation only and cannot validate machine safety.
 - `D`: move right
 - `Esc`: close the window
 - `Shift`: faster movement
+- `N`: eject head and retain control
+- `R`: restore the original machine
 
 In either window, press 1 for front, 2 for three-quarter, 3 for side or
 4 for rear. Press 5 for a close view of the helmet and chest or 6 for a
@@ -263,10 +311,10 @@ ctest --test-dir build --output-on-failure
 ./build/animation_tests --benchmark
 ```
 
-Eighteen headless checks cover topology, joint spheres, shared edges, animated
+Nineteen headless checks cover topology, joint spheres, shared edges, animated
 frames, part visibility, skirt and ankle clearance, studio views and helmet
 geometry, foot contact, pivoting, suspension, dynamics, failure replays,
 beam deflection and soil compaction.
-Two optional checks read back GLB materials and animation channels.
+Three optional checks read back GLB materials and animation channels, including Last Stand.
 The benchmark warms up five frames and reports the mean CPU time for 30 frames
 at a fixed pose. Window presentation and input processing are excluded.
