@@ -49,7 +49,7 @@ double volume(const Mesh& mesh)
 }
 
 // Properties every primitive must satisfy, whatever its shape.
-void checkSolid(const Mesh& mesh, const std::string& name)
+void checkSolid(const Mesh& mesh, const std::string& name, bool requireConvex=true)
 {
     check(!mesh.empty(), name, "empty mesh");
     if (mesh.empty())
@@ -97,7 +97,7 @@ void checkSolid(const Mesh& mesh, const std::string& name)
     check(attributes, name, "vertices must be finite, white and have w = 1");
     check(area, name, "degenerate triangle");
     check(normals, name, "normals must be flat, unit length and match the winding");
-    check(convex, name, "a face points inward or the solid is not convex");
+    check(!requireConvex || convex, name, "a face points inward or the solid is not convex");
     check(closed, name, "every edge must be shared by two opposite windings");
     check(euler == 2, name, "surface is not one closed shell");
     check(volume(mesh) > 0.0, name, "volume must be positive");
@@ -251,6 +251,21 @@ int main()
     testRadial("triangular prism", 1.f, 1.f, 3.f, 3);
     testRadial("thin rod", 0.01f, 0.01f, 5.f, 8);
     testRadial("smooth drum", 40.f, 35.f, 10.f, 64);
+    // A narrowed middle is deliberately concave. Check topology and normals
+    // independently of the convex half-space test used for boxes and drums.
+    const auto waist = armorLoft({{-1,2,1,.2f},{0,1,.8f,.1f,.3f,-.2f},{1,2,1,.2f}});
+    checkSolid(waist, "offset waist", false);
+    check(waist.size()==44, "offset waist", "missing loft faces");
+    Eigen::AlignedBox3d mid;
+    for (const auto& face : waist)
+        for (int i=0;i<3;++i)
+            if (face.v[i].y()==0) mid.extend(point(face,i));
+    check(near(mid.center().x(),-.2) && near(mid.center().z(),.3), "offset waist", "wrong center");
+    expectRejected("single slice", []{armorLoft({{0,1,1,.1f}});});
+    expectRejected("flat loft", []{armorLoft({{0,1,1,.1f},{0,1,1,.1f}});});
+    expectRejected("collapsed rim", []{armorLoft({{0,1,1,.1f},{1,1,1,.5f}});});
+    checkSolid(turbineBell(.145f,.16f,.10f),"recessed nozzle",false);
+    expectRejected("open floor", []{turbineBell(.14f,.16f,.16f);});
     testInvalidInput();
 
     if (failures == 0)

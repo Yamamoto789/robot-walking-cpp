@@ -19,10 +19,10 @@ int main(int argc, char** argv) {
     }
 
     // Exercise idle, diagonal movement, sprinting, reversal and stopping.
-    for (int i = 0; i < 240; ++i) {
-        float d = (i < 30 || i >= 180) ? 0.f : (i < 105 ? 1.f : -1.f);
-        update_model(d, d, 1.f / 60, i >= 90);
-        if (i % 30 && i != 239) continue;
+    for (int i = 0; i < 1200; ++i) {
+        float d = (i < 30 || i >= 1000) ? 0.f : (i < 330 ? 1.f : -1.f);
+        update_model(d, d, 1.f / 60, i >= 185);
+        if (i % 60 && i != 1199) continue;
         const auto& frame = rasterize_model();
         if (frame.size() != 700 * 700) return 2;
         if (std::any_of(frame.begin(), frame.end(), [](const auto& p) { return !p.allFinite(); }))

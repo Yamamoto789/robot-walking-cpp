@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace {
 
@@ -50,7 +51,7 @@ void addFace(std::vector<Triangle>& mesh, const Ring& corners)
     }
 }
 
-// Join bottom-to-top rings and cap both ends. Rings turn from +Z toward +X, which is
+// Join successive rings along the profile and cap both ends. Rings turn from +Z toward +X, which is
 // counter-clockwise seen from above.
 std::vector<Triangle> loft(const std::vector<Ring>& rings)
 {
@@ -93,7 +94,7 @@ Section inset(const Section& s, double distance)
 }
 
 // Matching octagon edges stay parallel at every height, so all lofted quads are planar.
-Ring boxRing(double y, const Section& s)
+Ring boxRing(double y, const Section& s, double centerX=0)
 {
     const double x = s.halfX, z = s.halfZ;
     const double ix = x - s.cut, iz = z - s.cut;
@@ -101,7 +102,18 @@ Ring boxRing(double y, const Section& s)
                                   {-ix, -z}, {-x, -iz}, {-x, iz}, {-ix, z}};
     Ring ring;
     for (const auto& p : outline)
-        ring.push_back(Eigen::Vector3d(p[0], y, s.centerZ + p[1]).cast<float>());
+        ring.push_back(Eigen::Vector3d(centerX + p[0], y, s.centerZ + p[1]).cast<float>());
+    return ring;
+}
+
+Ring radialRing(float radius, float y, int sides) {
+    Ring ring;
+    ring.reserve(sides);
+    const double step = 2.0 * std::acos(-1.0) / sides;
+    for (int i=0;i<sides;++i) {
+        const double angle=(i-.5)*step;
+        ring.emplace_back(radius*std::sin(angle), y, radius*std::cos(angle));
+    }
     return ring;
 }
 
@@ -140,14 +152,42 @@ std::vector<Triangle> radialPart(float bottomRadius, float topRadius, float heig
     if (!positive(bottomRadius) || !positive(topRadius) || !positive(height) || sides < 3)
         throw std::invalid_argument("radialPart: invalid dimensions");
 
-    const double step = 2.0 * std::acos(-1.0) / sides;
-    Ring bottom, top;
-    for (int i = 0; i < sides; ++i) {
-        const double angle = (i - 0.5) * step;
-        const double x = std::sin(angle), z = std::cos(angle);
-        bottom.push_back(
-            Eigen::Vector3d(bottomRadius * x, -0.5 * height, bottomRadius * z).cast<float>());
-        top.push_back(Eigen::Vector3d(topRadius * x, 0.5 * height, topRadius * z).cast<float>());
+    return loft({radialRing(bottomRadius,-height*.5f,sides), radialRing(topRadius,height*.5f,sides)});
+}
+
+std::vector<Triangle> turbineBell(float radius, float height, float depth)
+{
+    if (!positive(radius) || !positive(height) || !positive(depth) || depth>=height)
+        throw std::invalid_argument("turbineBell: invalid cavity");
+    const float top=.5f*height;
+    // Travel up the outside, across the lip, then down the inside.
+    // Keeping the ring winding unchanged turns the inner normals inward.
+    return loft({radialRing(.86f*radius,-top,12), radialRing(radius,top,12),
+                 radialRing(.78f*radius,top,12), radialRing(.66f*radius,top-depth,12)});
+}
+
+std::vector<Triangle> armorLoft(std::initializer_list<ArmorSection> sections)
+{
+    if (sections.size()<2)
+        throw std::invalid_argument("armorLoft needs at least two sections");
+
+    std::vector<Ring> rings;
+    rings.reserve(sections.size());
+    for (const auto& s : sections) {
+        if (!std::isfinite(s.y) || !std::isfinite(s.x) || !std::isfinite(s.z) ||
+            !positive(s.width) || !positive(s.depth) || !positive(s.cut) ||
+            s.cut >= .5f*std::min(s.width,s.depth) ||
+            (!rings.empty() && s.y <= rings.back().front().y()))
+            throw std::invalid_argument("armorLoft: invalid or unordered section");
+        auto ring = boxRing(s.y, {.5*s.width,.5*s.depth,s.z,s.cut}, s.x);
+        // Rounding a tiny cut at a large offset can collapse a corner.
+        for (size_t j=0;j<ring.size();++j) {
+            const auto& a=ring[j];
+            const auto& b=ring[(j+1)%ring.size()];
+            if (!a.allFinite() || a==b || (j%2==0 && (a.x()==b.x() || a.z()==b.z())))
+                throw std::invalid_argument("armorLoft: collapsed section");
+        }
+        rings.push_back(std::move(ring));
     }
-    return loft({bottom, top});
+    return loft(rings);
 }

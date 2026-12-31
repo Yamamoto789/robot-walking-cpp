@@ -20,9 +20,11 @@ int run_walk(const Controller& controller);
 // once before stepping. A frame view remains valid until the next draw.
 bool initialize_walk();
 void update_model(float dx, float dz, float dt, bool speedBoost = false);
+// Ground distance required to brake from the current speed.
+float stopping_distance();
 const std::vector<Eigen::Vector3f>& rasterize_model();
 
-// 0 follows the walker. 1..4 inspect the current pose from fixed headings.
+// 0 follows the walker. 1..4 inspect the pose. 5 frames the head and chest. 6 shows the rear quarter.
 void set_camera(int index);
 void set_antialias(bool enabled);
 struct ModelNode;

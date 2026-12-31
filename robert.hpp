@@ -2,6 +2,12 @@
 
 #include "Model.hpp"
 
+// Each leg swings in its own outward-tilted plane. The ankle mount undoes
+// this cant before toe-out is applied, keeping the planted sole level.
+inline constexpr float hipSpread = 6.5f;
+inline constexpr float ankleHeight = .74f;
+inline constexpr float groundPlane = -3.77f;
+
 // Build a humanoid robot model.
 // The waist pivot carries the upper body while the legs stay attached to the root.
 std::unique_ptr<ModelNode> buildRobertModel();
