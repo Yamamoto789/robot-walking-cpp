@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.20)
 
 if (APPLE AND EXISTS "/opt/homebrew")
 	# Ensure arm64 target on Apple Silicon to match Homebrew libraries.
@@ -8,7 +8,9 @@ endif()
 
 project(Walk)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_BUILD_TYPE Release)
 
 find_package(OpenCV QUIET COMPONENTS core imgproc imgcodecs)
@@ -75,7 +77,7 @@ endif()
 # Optional GLB packaging uses only the Python standard library.
 add_executable(export_model export_model.cpp)
 target_link_libraries(export_model PRIVATE walk_core)
-if(BUILD_TESTING AND NOT CMAKE_VERSION VERSION_LESS 3.12)
+if(BUILD_TESTING)
     find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_test(NAME film_cuts COMMAND "${Python3_EXECUTABLE}"

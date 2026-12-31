@@ -1,6 +1,6 @@
 # Robot Walking
 
-A C++17 CPU rasterizer and procedural walking rig. This began as a group
+A C++23 CPU rasterizer and procedural walking rig. This began as a group
 project for a university computer graphics course. After the course, the
 model, motion and lighting were redesigned with AI assistance.
 
@@ -43,6 +43,8 @@ Keep that notice with copies of the software and check the terms for
 any teaching materials separately before sharing them.
 
 ## Dependencies
+
+Use CMake 3.20 or later and a compiler with C++23 mode. All targets require the standard without compiler extensions.
 
 ### Ubuntu / Debian
 
@@ -307,7 +309,7 @@ python3 export_glb.py ./build/export_model --motion --output Robot-Motion.glb
 python3 export_glb.py ./build/export_model --motion --check
 ```
 
-Material and animation checks also run under CTest when CMake 3.12+ detects Python 3.9+.
+Material and animation checks also run under CTest when CMake detects Python 3.9+.
 
 ## Tests and CPU benchmark
 
