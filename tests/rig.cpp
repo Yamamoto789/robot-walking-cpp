@@ -404,7 +404,7 @@ void inertia() {
             check(elapsed>=(angle==90?1.8f:3.f) && elapsed<=(angle==90?2.5f:4.5f),"turn duration");
             check(root.position.norm()<.001f,"translation during pivot");
         }
-        // Run the same waypoint code used by task1, including both speeds.
+        // Run the same waypoint code used by modeling, including both speeds.
         check(initialize_walk(),"init");
         Route route;
         int arrivals=0;

@@ -4,7 +4,13 @@ A C++23 CPU rasterizer and procedural walking rig. This began as a group
 project for a university computer graphics course. After the course, the
 model, motion and lighting were redesigned with AI assistance.
 
-![Three-quarter view of the articulated robot](docs/three-quarter.png)
+[![Model inspection, walking, sprint, braking and pivot in the CPU renderer](docs/Model-and-Motion.gif)](docs/Model-and-Motion.mp4?raw=true)
+
+[Watch the 20-second demo at 30 fps](docs/Model-and-Motion.mp4?raw=true) · [Three-quarter still](docs/three-quarter.png)
+
+The demo opens with three inspection views. The controller then walks,
+accelerates, brakes and turns in a second take. It uses the same CPU
+framebuffer as the interactive windows, with scripted inputs and camera cuts.
 
 [Front](docs/front.png) · [Side](docs/side.png) · [Back](docs/back.png) · [Rear quarter](docs/rear-quarter.png) · [Sprint](docs/sprint.png) · [Helmet detail](docs/portrait.png)
 
@@ -75,8 +81,8 @@ cmake --build build
 Choose the automatic walk or control the robot with the keyboard.
 
 ```bash
-./build/task1  # Follow a fixed route
-./build/task2  # Walk with the keyboard
+./build/modeling  # Model showcase on a fixed route
+./build/motion  # Walk with the keyboard
 ```
 
 ## Heavy gait
@@ -288,6 +294,15 @@ Use a new path to avoid replacing an existing file.
 ./build/showcase 6 rear-quarter.ppm
 ./build/showcase 3 stride.ppm walk
 ./build/showcase 2 sprint.ppm sprint
+```
+
+To record the demo without the caption strip, pipe raw RGB frames to FFmpeg.
+The renderer holds each inspection view for one second, then advances the
+controller at 120 Hz and captures every fourth step. The pivot resets the
+rig and keeps the camera orientation fixed.
+
+```sh
+./build/showcase --demo | ffmpeg -f rawvideo -framerate 30 -video_size 700x700 -pixel_format rgb24 -i - -c:v libx264 -pix_fmt yuv420p -crf 16 -movflags +faststart Model-and-Motion.mp4
 ```
 
 ## GLB export

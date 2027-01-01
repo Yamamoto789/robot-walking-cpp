@@ -28,7 +28,7 @@ endif()
 target_include_directories(walk_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(walk_core PUBLIC glfw OpenGL::GL Eigen3::Eigen)
 
-foreach(demo task1 task2 showcase telemetry last_stand)
+foreach(demo modeling motion showcase telemetry last_stand)
     add_executable(${demo} ${demo}.cpp)
     target_link_libraries(${demo} PRIVATE walk_core)
 endforeach()

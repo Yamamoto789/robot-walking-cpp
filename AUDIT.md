@@ -114,7 +114,7 @@
 
 ## 前一輪修復與驗證紀錄（6a4ab61）
 
-兩個入口現在共用 [Walk.cpp](Walk.cpp) 的步態、著色與顯示邏輯。控制器仍由 [task1.cpp](task1.cpp) 與 [task2.cpp](task2.cpp) 各自提供。以下數據取自 macOS arm64、Apple Clang 21、C++17 Release。
+兩個入口現在共用 [Walk.cpp](Walk.cpp) 的步態、著色與顯示邏輯。控制器仍由 [modeling.cpp](modeling.cpp) 與 [motion.cpp](motion.cpp) 各自提供。以下數據取自 macOS arm64、Apple Clang 21、C++17 Release。
 
 - 球面按索引封閉接縫，使用兩組極點扇面。預設球體的 288 面均朝外，無退化面。整個角色由 6,184 面降至 5,736 面。
 - 邊函數統一端點順序，按左上邊規則分配共邊。4×4 方形填滿 16 點。測試涵蓋兩條對角線、正反繞序、繪製順序以及單樣本與四樣本路徑。
@@ -133,7 +133,7 @@
 
 ## 從輸入追到畫面
 
-- [task1.cpp](task1.cpp) 的路點和 [task2.cpp](task2.cpp) 的鍵盤輸入都產生世界座標 XZ 方向。兩個入口目前各有一份步態控制程式。時間步長最多 50 ms，移動距離控制換腳，局部 YZ 目標經雙骨逆向運動學求出髖膝角度，腳踝再抵銷兩者。
+- [modeling.cpp](modeling.cpp) 的路點和 [motion.cpp](motion.cpp) 的鍵盤輸入都產生世界座標 XZ 方向。兩個入口目前各有一份步態控制程式。時間步長最多 50 ms，移動距離控制換腳，局部 YZ 目標經雙骨逆向運動學求出髖膝角度，腳踝再抵銷兩者。
 - [robert.cpp](robert.cpp) 裡的節點名稱同時用於動畫綁定及球形關節選擇。子節點繼承平移與旋轉，父網格縮放不影響骨長。[Model.cpp](Model.cpp) 會把目前姿勢展開成世界座標三角形。
 - [rasterizer.cpp](rasterizer.cpp) 在視圖空間執行背面剔除，投影後保留 clip w 做透視校正，通過深度測試才做逐像素光照。[Shader.hpp](Shader.hpp) 的光源與表面必須位於同一座標系。GLFW 負責輸入及顯示。
 
