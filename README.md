@@ -1,5 +1,7 @@
 # Robot Walking
 
+[**Open the interactive demo**](https://yamamoto789.github.io/robot-walking-cpp/) · Watch the C++ renders or inspect the animated GLB in WebGL.
+
 A C++23 CPU rasterizer and procedural walking rig. This began as a group
 project for a university computer graphics course. After the course, the
 model, motion and lighting were redesigned with AI assistance.
@@ -343,3 +345,20 @@ beam deflection and soil compaction.
 Three optional checks read back GLB materials and animation channels, including Last Stand.
 The benchmark warms up five frames and reports the mean CPU time for 30 frames
 at a fixed pose. Window presentation and input processing are excluded.
+
+## GitHub Pages
+
+GitHub Pages serves the repository root on `main`. The recorded frames come from
+the C++ renderer. The interactive viewer uses Three.js with its own lighting
+and loads the GLB on demand. It requires WebGL 2. The films and stills work
+without WebGL.
+
+The page serves its scripts and fonts locally. To rebuild the browser module
+with Node.js, run the following commands from the repository root.
+
+```sh
+npm install --no-save --package-lock=false three@0.180.0 esbuild@0.25.10
+npx esbuild site/exports.js --bundle --minify --format=esm --outfile=site/three.js
+```
+
+[Three.js](site/three-license.txt) · [Barlow Condensed](site/barlow-license.txt) · [IBM Plex Mono](site/plex-license.txt)

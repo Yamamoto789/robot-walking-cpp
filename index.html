@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Robot Walking · Yamamoto789</title>
+  <meta name="description" content="A procedural robot built from articulated parts. Explore how it walks, brakes and recovers its balance.">
+  <meta property="og:title" content="Robot Walking · C++23">
+  <meta property="og:description" content="A procedural robot built from articulated parts. Explore how it walks, brakes and recovers its balance.">
+  <meta property="og:image" content="https://yamamoto789.github.io/robot-walking-cpp/docs/three-quarter.png">
+  <link rel="icon" href="site/mark.svg">
+  <link rel="preload" href="site/title.woff2" as="font" crossorigin>
+  <link rel="stylesheet" href="site/style.css">
+  <script defer src="site/main.js"></script>
+</head>
+<body class="robot">
+<main>
+  <div class="hero">
+    <img class="hero-art" fetchpriority="high" src="docs/three-quarter.png" alt="Robot Mechanics in three-quarter view">
+    <div class="wrap">
+      <header>
+        <a class="brand" href="https://github.com/Yamamoto789/robot-walking-cpp" aria-label="Yamamoto789 on GitHub"><img src="site/mark.svg" alt="">YAMAMOTO789</a>
+        <nav>
+          <a href="#study" class="anchor"><span data-zh="機體細節">Model studies</span></a>
+          <a href="https://yamamoto789.github.io/raysensor-cpp/">RaySensor<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+          <a href="https://github.com/Yamamoto789/robot-walking-cpp">GitHub<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+          <button id="language" aria-label="English / 繁體中文">繁中</button>
+        </nav>
+      </header>
+      <section class="intro">
+        <div class="label">C++23 &nbsp;/&nbsp; CPU rasterizer</div>
+        <h1 aria-label="Robot Walking">Robot <span>Walking</span></h1>
+        <p><span data-zh="從關節到步態，觀察機甲行走、煞停和轉向時如何維持平衡。">A procedural robot built from articulated parts. Explore how it walks, brakes and recovers its balance.</span></p>
+        <div class="actions">
+          <button class="btn primary" data-film="docs/Model-and-Motion.mp4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 3 14 9-14 9z" fill="currentColor" stroke="none"/></svg><span data-zh="播放演示">Play demo</span> <small>00:20</small></button>
+          <button class="btn" id="orbit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/></svg><span data-zh="檢視 3D">Explore 3D</span></button>
+        </div>
+      </section>
+    </div>
+    <div class="hud"><span class="stripes"></span><div>01 &nbsp; / &nbsp; Robot Mechanics</div></div>
+  </div>
+  <div class="specs"><div class="wrap"><div class="spec"><strong>19,196</strong><div class="mono"><span data-zh="三角面">Triangles</span></div></div><div class="spec"><strong>306</strong><div class="mono"><span data-zh="剛性零件">Rigid parts</span></div></div><div class="spec"><strong>8</strong><div class="mono"><span data-zh="動作片段">Motion clips</span></div></div><div class="spec"><strong>120 Hz</strong><div class="mono"><span data-zh="模擬頻率">Solver rate</span></div></div></div></div>
+  <div class="wrap">
+    <section class="study" id="study">
+      <div>
+        <div class="photo" id="panel">
+          <img id="still" src="docs/front.png" loading="lazy" alt="Front">
+          <a id="original" href="docs/front.png" target="_blank" rel="noopener" aria-label="Open original image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+        </div>
+        <div class="tools"><span data-zh="攝影機視角">Studio cameras</span><span id="counter">01 / 06</span></div>
+      </div>
+      <div class="copy">
+        <div class="label">01 &nbsp; / &nbsp; Geometry</div>
+        <h2><span data-zh="機體細節">Model studies</span></h2>
+        <p><span data-zh="切換鏡位查看頭部、背包與腿部裝甲。每個視角都由 C++ 光柵化器輸出。">Switch cameras to check the helmet, backpack and leg armour. Each view comes from the C++ rasterizer.</span></p>
+        <div class="views"><button data-shot="docs/front.png" data-alt="Front" aria-pressed="true"><span>01</span><span data-zh="正面">Front</span></button><button data-shot="docs/side.png" data-alt="Side" aria-pressed="false"><span>02</span><span data-zh="側面">Side</span></button><button data-shot="docs/rear-quarter.png" data-alt="Rear quarter" aria-pressed="false"><span>03</span><span data-zh="背側">Rear quarter</span></button><button data-shot="docs/back.png" data-alt="Back" aria-pressed="false"><span>04</span><span data-zh="背面">Back</span></button><button data-shot="docs/portrait.png" data-alt="Helmet" aria-pressed="false"><span>05</span><span data-zh="頭部">Helmet</span></button><button data-shot="docs/sprint.png" data-alt="Sprint" aria-pressed="false"><span>06</span><span data-zh="衝刺">Sprint</span></button></div>
+        <a class="jump" href="https://github.com/Yamamoto789/robot-walking-cpp/blob/main/Model.cpp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg><span data-zh="建模原始碼">Model source</span></a>
+      </div>
+    </section>
+    <section class="feature">
+      <div>
+        <div class="label">02 &nbsp; / &nbsp; Short film</div>
+        <h2><span data-zh="最後一擊">Last Stand</span></h2><p><span data-zh="頭部脫離後，機體重新站穩並舉起步槍。觀看這段配有機械音效的 11 秒短片。">After the helmet separates, the body steadies itself and raises the rifle. Watch the 11-second sequence with mechanical sound effects.</span></p>
+        <a class="jump" href="docs/Last-Stand.glb" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-zh="下載短片模型">Last Stand GLB</span></a>
+      </div>
+      <button class="photo" data-film="docs/Last-Stand.mp4" aria-label="Play Last Stand"><img loading="lazy" src="docs/Last-Stand.png" alt="The machine fires into a red sky"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 3 14 9-14 9z" fill="currentColor" stroke="none"/></svg></i></button>
+    </section>
+    <footer>
+      <div class="links"><a id="download" class="jump" href="docs/Robot-Mechanics.glb" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Robot Mechanics GLB</a><a href="https://github.com/Yamamoto789/robot-walking-cpp#readme">README ↗</a></div>
+      <div class="links"><a href="https://github.com/Yamamoto789/robot-walking-cpp/blob/main/LICENSE">MIT</a><a href="https://yamamoto789.github.io/raysensor-cpp/">RaySensor ↗</a></div>
+    </footer>
+  </div>
+</main>
+<dialog id="media" aria-label="Film">
+  <div><div class="controls"><strong>Robot Walking</strong><button aria-label="Close" class="close">×</button></div>
+  <video controls playsinline preload="none"></video></div>
+</dialog>
+<dialog id="viewer" aria-label="Interactive 3D viewer">
+  <div>
+    <div class="controls"><strong>Robot Mechanics</strong><div class="mono"><span data-zh="拖動旋轉 · 雙指或滾輪縮放">Drag to orbit · Pinch or scroll to zoom</span></div><button class="close" aria-label="Close">×</button></div>
+    <div class="viewport"><canvas aria-label="WebGL animation"></canvas><div id="loading" role="status">Loading GLB…</div></div>
+    <fieldset disabled>
+      <select aria-label="Animation clip"></select>
+      <button class="pause" aria-label="Play">▶</button>
+      <input type="range" min="0" max="1" value="0" step="0.01" aria-label="Animation time">
+      <output>0 s</output>
+      <button class="reset"><span data-zh="重設視角">Reset view</span></button>
+    </fieldset>
+  </div>
+</dialog>
+</body>
+</html>
