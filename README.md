@@ -1,23 +1,19 @@
 # Robot Walking
 
-[**Open the interactive demo**](https://yamamoto789.github.io/robot-walking-cpp/) · Watch the C++ renders or inspect the animated GLB in WebGL.
+Robot Walking pairs a **C++23 CPU rasterizer** with a **120 Hz motion controller**. Watch Model 07 plant a foot, brake from a sprint and pivot under load. The [WebGL viewer](https://yamamoto789.github.io/robot-walking-cpp/) lets you inspect the rig and replay eight animations.
 
-A C++23 CPU rasterizer and procedural walking rig. This began as a group
-project for a university computer graphics course. After the course, the
-model, motion and lighting were redesigned with AI assistance.
+[**Interactive demo**](https://yamamoto789.github.io/robot-walking-cpp/) · [Motion reel · 20 s](https://yamamoto789.github.io/robot-walking-cpp/docs/Model-and-Motion.mp4) · [Last Stand · 11 s](https://yamamoto789.github.io/robot-walking-cpp/docs/Last-Stand.mp4) · [Build and run](#build) · [Tests](#tests-and-cpu-benchmark)
 
-[![Model inspection, walking, sprint, braking and pivot in the CPU renderer](docs/Model-and-Motion.gif)](docs/Model-and-Motion.mp4?raw=true)
+[![Model inspection, walking, sprint, braking and pivot in the CPU renderer](docs/Model-and-Motion.gif)](https://yamamoto789.github.io/robot-walking-cpp/docs/Model-and-Motion.mp4)
 
-[Watch the 20-second demo at 30 fps](docs/Model-and-Motion.mp4?raw=true) · [Three-quarter still](docs/three-quarter.png)
-
-The 1440 × 1440 recording opens on the front quarter, helmet and backpack.
+The [1440 × 1440 recording](https://yamamoto789.github.io/robot-walking-cpp/docs/Model-and-Motion.mp4) runs at 30 fps and opens on the front quarter, helmet and backpack.
 The first take shows armed walking, acceleration and braking. The second
 shows an unarmed pivot. Both run the same 120 Hz controller and CPU
 rasterizer as the interactive windows.
 
-[Front](docs/front.png) · [Side](docs/side.png) · [Back](docs/back.png) · [Rear quarter](docs/rear-quarter.png) · [Sprint](docs/sprint.png) · [Helmet detail](docs/portrait.png)
+[Front](docs/front.png) · [Three-quarter](docs/three-quarter.png) · [Side](docs/side.png) · [Back](docs/back.png) · [Rear quarter](docs/rear-quarter.png) · [Sprint](docs/sprint.png) · [Helmet detail](docs/portrait.png)
 
-[Download the rig with eight animations](docs/Model-07.glb?raw=true) · [Build and run](#build) · [Controls](#keyboard-controls) · [Failure replays](#failure-replays) · [Last Stand](#last-stand)
+[Download the rig with eight animations](docs/Model-07.glb?raw=true) · [Controls](#keyboard-controls) · [Failure replays](#failure-replays) · [Last Stand](#last-stand)
 
 ## Model and motion
 
@@ -61,13 +57,17 @@ See [the audit](AUDIT.md) for tests, performance and limitations in Traditional 
 
 ## Credits and permissions
 
+Robot Walking began as a group project for a university computer graphics course. After the course, the model, motion and lighting were redesigned with AI assistance.
+
 The [MIT license](LICENSE) includes the original copyright notice.
 Keep that notice with copies of the software and check the terms for
 any teaching materials separately before sharing them.
 
 ## Dependencies
 
-Use CMake 3.20 or later, Python 3.9+ (standard library only) and a compiler with C++23 mode. CMake generates `model07.bin` in the build directory. Keep that directory available when running the executables. All targets require the standard without compiler extensions.
+All native targets require **C++23**. [CMake](CMakeLists.txt) disables compiler extensions and requires the requested standard. On Apple Clang the build uses `-std=c++23`. The [audit](AUDIT.md) records the toolchains used for earlier benchmarks.
+
+Use CMake 3.20 or later, Eigen, GLFW and OpenGL. The build uses Python 3.9+ (standard library only) to generate `model07.bin` from the GLB. Keep the build directory available when running the executables.
 
 ### Ubuntu / Debian
 
@@ -86,11 +86,12 @@ OpenCV is optional. Only the legacy image texture helper uses it.
 
 ## Build
 
-From the project root:
+Run these commands from the project root.
 
 ```bash
-cmake -S . -B build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
 ## Run
@@ -231,9 +232,9 @@ parameters are for animation only and cannot validate machine safety.
 
 ## Last Stand
 
-[<img src="docs/Last-Stand.png" width="640" alt="The headless robot braces and fires upward against a red sky">](docs/Last-Stand.mp4?raw=true)
+[<img src="docs/Last-Stand.png" width="640" alt="The headless robot braces and fires upward against a red sky">](https://yamamoto789.github.io/robot-walking-cpp/docs/Last-Stand.mp4)
 
-[Watch the 11-second film with sound](docs/Last-Stand.mp4?raw=true) · [Download the animated GLB](docs/Model-07-Last-Stand.glb?raw=true) · [Full-resolution still](docs/Last-Stand.png)
+[Watch the 11-second film with sound](https://yamamoto789.github.io/robot-walking-cpp/docs/Last-Stand.mp4) · [Download the animated GLB](docs/Model-07-Last-Stand.glb?raw=true) · [Full-resolution still](docs/Last-Stand.png)
 
 Press **N** in the live viewer to eject the head. Its shell tumbles under
 gravity while the lower body continues to respond to WASD and Shift.
