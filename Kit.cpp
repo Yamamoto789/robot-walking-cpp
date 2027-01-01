@@ -29,7 +29,7 @@ std::array<Atlas, 3> maps;
 bool enabled = false;
 bool armed = true;
 
-// model07.py emits a build-local stream of joint-local triangle batches.
+// The model07 tool emits a build-local stream of joint-local triangle batches.
 // Keep the skeleton topology intact for pose copying, release and telemetry.
 void clearShell(ModelNode& n) {
     n.mesh.clear();

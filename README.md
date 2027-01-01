@@ -23,7 +23,7 @@ rifle and shield. The source kit comes from [RaySensor](https://github.com/Yamam
 The [original rig](docs/Robot-Mechanics.glb) remains available for the
 procedural builder, regression tests and downstream tools.
 
-[The packer](model07.py) transforms the posed kit into joint-local geometry.
+[The C++23 packer](tools/Bind.cpp) transforms the posed kit into joint-local geometry.
 Shoulder shells, skirt hinges, knee fairings, wrist equipment and toe axes
 follow their own drivers. The native viewer reads a build-local cache of
 that same GLB, including colour, roughness/metalness and normal maps.
@@ -67,19 +67,19 @@ any teaching materials separately before sharing them.
 
 All native targets require **C++23**. [CMake](CMakeLists.txt) disables compiler extensions and requires the requested standard. On Apple Clang the build uses `-std=c++23`. The [audit](AUDIT.md) records the toolchains used for earlier benchmarks.
 
-Use CMake 3.20 or later, Eigen, GLFW and OpenGL. The build uses Python 3.9+ (standard library only) to generate `model07.bin` from the GLB. Keep the build directory available when running the executables.
+Use CMake 3.20 or later, Eigen (including its FFT module), GLFW, OpenGL and libpng 1.6. The build compiles [model07](tools/model07.cpp) and runs it to generate `model07.bin` from the GLB. The bundled nlohmann/json headers retain their [MIT notice](vendor/nlohmann/LICENSE.MIT). Keep the build directory available when running the executables.
 
 ### Ubuntu / Debian
 
 ```bash
 sudo apt update
-sudo apt install -y build-essential cmake python3 libeigen3-dev libgl1-mesa-dev libglfw3-dev
+sudo apt install -y build-essential cmake libpng-dev libeigen3-dev libgl1-mesa-dev libglfw3-dev
 ```
 
 ### macOS (Homebrew)
 
 ```bash
-brew install cmake eigen glfw python
+brew install cmake eigen glfw libpng
 ```
 
 OpenCV is optional. Only the legacy image texture helper uses it.
@@ -263,24 +263,24 @@ cliffs from fractured stone layers and shades the rocks and steel with
 world-space streaks, cracks and chipped paint. The scenery, dust, fire,
 camera cuts and sound are exclusive to the film.
 
-[The sound generator](stand_foley.py) synthesizes each motor, latch,
+[The sound generator](tools/stand_foley.cpp) synthesizes each motor, latch,
 footfall and arc from oscillators and filtered noise. The mix drops
 away before the shot at 8.4 seconds. A descending rotor sound and
 progressively darker echoes follow the muzzle flash. There are no
 sampled recordings or music in the film.
 
 ```sh
-python3 export_glb.py ./build/export_model --last-stand --output Last-Stand.glb
-python3 export_glb.py ./build/export_model --last-stand --check
+./build/export_model --last-stand --output Last-Stand.glb
+./build/export_model --last-stand --check
 ```
 
-The optional movie workflow needs FFmpeg. NumPy generates the mechanical
-sound effects. Use a binary-safe shell for the raw RGB stream. The three
+The C++23 generator writes 11 seconds of 48 kHz stereo PCM16 audio. The
+optional movie workflow needs FFmpeg for encoding and muxing. Use a binary-safe shell for the raw RGB stream. The three
 arguments are first frame, exclusive end frame and render width in pixels.
 The height is three quarters of the width. Use a multiple of eight.
 
 ```sh
-python3 stand_foley.py effects.wav
+./build/stand_foley effects.wav
 ./build/last_stand 0 330 1920 | ffmpeg -f rawvideo -framerate 30 -s 1920x1440 -pix_fmt rgb24 -i - -i effects.wav -vf scale=1440:1080:flags=lanczos -c:v libx264 -preset fast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart Last-Stand.mp4
 ```
 
@@ -337,16 +337,16 @@ the two display files under `docs/` only after checking the results, then
 rebuild to refresh the native cache.
 
 ```sh
-python3 export_glb.py ./build/export_model --kit --motion --output gait.glb
-python3 model07.py --bind Inspection.glb gait.glb Model-07.glb
-python3 export_glb.py ./build/export_model --kit --last-stand --output film.glb
-python3 model07.py --bind Inspection.glb film.glb Model-07-Last-Stand.glb
+./build/export_model --kit --motion --output gait.glb
+./build/model07 --bind Inspection.glb gait.glb Model-07.glb
+./build/export_model --kit --last-stand --output film.glb
+./build/model07 --bind Inspection.glb film.glb Model-07-Last-Stand.glb
 ```
 
 ### Original procedural rig
 
-Use Python 3.9+ and a new output path. The Python packer runs the C++
-model exporter, preserves the local pivots and maps each named finish to
+Choose a new output path. The [native exporter](tools/Export.cpp)
+preserves the local pivots and maps each named finish to
 a glTF material. By default this exports the standing pose. Add
 `--motion` for eight clips at 120 Hz. Trip, SectionLoss, LineBreak and Washout
 last 14 seconds each. The four baseline clips last 10 seconds each.
@@ -357,12 +357,12 @@ soil surface are drawn by the C++ viewer. Frame the full path in a fixed-camera 
 Lighting and reflections depend on the viewer.
 
 ```sh
-python3 export_glb.py ./build/export_model --output Robot-Walking.glb
-python3 export_glb.py ./build/export_model --motion --output Robot-Motion.glb
-python3 export_glb.py ./build/export_model --motion --check
+./build/export_model --output Robot-Walking.glb
+./build/export_model --motion --output Robot-Motion.glb
+./build/export_model --motion --check
 ```
 
-Material and animation checks also run under CTest when CMake detects Python 3.9+.
+Material and animation checks also run under CTest. To regenerate the CPU cache manually, run `./build/model07 --cache docs/Model-07.glb build/model07.bin`.
 
 ## Tests and CPU benchmark
 

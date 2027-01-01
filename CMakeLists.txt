@@ -18,13 +18,19 @@ find_package(Eigen3 REQUIRED)
 find_package(OpenGL REQUIRED)
 find_package(glfw3 REQUIRED)
 
-# Build the pose solver and CPU renderer only once for both controllers.
-find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+# Generate the CPU cache with the native packer before compiling the controllers.
+find_package(PNG 1.6 REQUIRED)
+add_library(glb tools/Glb.cpp)
+target_include_directories(glb PUBLIC tools)
+target_include_directories(glb SYSTEM PUBLIC vendor)
+add_executable(model07 tools/model07.cpp tools/Bind.cpp)
+target_link_libraries(model07 PRIVATE glb PNG::PNG Eigen3::Eigen)
 set(kit "${CMAKE_CURRENT_BINARY_DIR}/model07.bin")
 add_custom_command(OUTPUT "${kit}"
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/model07.py" --cache
-            "${CMAKE_CURRENT_SOURCE_DIR}/docs/Model-07.glb" "${kit}"
-    DEPENDS model07.py docs/Model-07.glb VERBATIM)
+    COMMAND model07 --cache
+            "${CMAKE_CURRENT_SOURCE_DIR}/docs/Model-07.glb" "${kit}.tmp"
+    COMMAND "${CMAKE_COMMAND}" -E rename "${kit}.tmp" "${kit}"
+    DEPENDS model07 docs/Model-07.glb VERBATIM)
 add_library(walk_core Kit.cpp "${kit}" LastStand.cpp Walk.cpp Dynamics.cpp Plant.cpp Mechanics.cpp Fall.cpp rasterizer.cpp Triangle.cpp Model.cpp robert.cpp Primitives.cpp Studio.cpp)
 target_compile_definitions(walk_core PRIVATE MODEL07_CACHE="${kit}")
 if(OpenCV_FOUND)
@@ -85,18 +91,27 @@ if(BUILD_TESTING)
     add_test(NAME animated_frames COMMAND animation_tests)
 endif()
 
-# Optional GLB packaging uses only the Python standard library.
-add_executable(export_model export_model.cpp)
-target_link_libraries(export_model PRIVATE walk_core)
+add_executable(export_model export_model.cpp tools/Export.cpp)
+target_link_libraries(export_model PRIVATE walk_core glb)
 if(BUILD_TESTING)
-    add_test(NAME kit_assets COMMAND "${Python3_EXECUTABLE}" -B
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/kit_assets.py")
-    add_test(NAME film_cuts COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/film.py" "$<TARGET_FILE:last_stand>")
-    add_test(NAME glb_materials COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/export_glb.py" "$<TARGET_FILE:export_model>" --check)
-    add_test(NAME glb_last_stand COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/export_glb.py" "$<TARGET_FILE:export_model>" --last-stand --check)
-    add_test(NAME glb_motion COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/export_glb.py" "$<TARGET_FILE:export_model>" --check --motion)
+    add_test(NAME glb_materials COMMAND export_model --check)
+    add_test(NAME glb_last_stand COMMAND export_model --last-stand --check)
+    add_test(NAME glb_motion COMMAND export_model --motion --check)
+endif()
+
+add_executable(stand_foley tools/stand_foley.cpp)
+target_link_libraries(stand_foley PRIVATE Eigen3::Eigen)
+
+if(BUILD_TESTING)
+    add_executable(kit_asset_tests tests/kit_assets.cpp)
+    target_link_libraries(kit_asset_tests PRIVATE glb)
+    add_test(NAME kit_assets COMMAND kit_asset_tests "${CMAKE_CURRENT_SOURCE_DIR}/docs")
+    add_executable(media_tests tests/media.cpp)
+    function(test_media name mode target)
+        add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}" "-Dmode=${mode}"
+            "-Dproducer=$<TARGET_FILE:${target}>" "-Dcheck=$<TARGET_FILE:media_tests>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/media.cmake")
+    endfunction()
+    test_media(film_cuts film last_stand)
+    test_media(mechanical_foley sound stand_foley)
 endif()
