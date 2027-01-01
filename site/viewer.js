@@ -18,7 +18,9 @@ export async function mount(stage, file, status) {
   controls.zoomToCursor = true;
   controls.enablePan = false;
   const gltf = await new GLTFLoader().loadAsync(file, e=>{
-    if (e.lengthComputable) status.textContent = Math.round(100*e.loaded/e.total)+'%';
+    // A compressed HTTP response can be smaller than the decoded stream.
+    // Only count decoded bytes, independent of the transfer encoding.
+    status.textContent = 'GLB · '+(e.loaded/1048576).toFixed(1)+' MiB';
   });
   const rig = gltf.scene, root = rig.children[0];
   const deck = new Group();

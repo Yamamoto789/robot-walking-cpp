@@ -30,7 +30,7 @@ $('#orbit').onclick=async()=>{
   viewer.showModal();
   const status=$('#loading');
   try {
-    load ??= import('./viewer.js').then(lib=>lib.mount(viewer,$('#download').href,status));
+    load ??= import('./viewer.js?v=2').then(lib=>lib.mount(viewer,$('#download').href,status));
     const resume=await load;
     if (viewer.open) resume();
   } catch(e) {
