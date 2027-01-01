@@ -19,6 +19,8 @@ public:
   Vector2f tex_coords[3]; // texture u,v
   Vector3f normal[3];     // normal vector for each vertex
 
+  bool enamel = false;
+  bool doubleSided = false;
   Finish finish = Finish::Paint;
   Texture *tex = nullptr;
   Triangle();

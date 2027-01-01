@@ -46,6 +46,7 @@ V LastStand::origin(const std::string& name) const {
 
 LastStand::LastStand():rig(buildRobertModel()) {
     if(!initialize_walk()) throw std::runtime_error("Missing gait rig");
+    fit_model07(*rig,false);
     // The optical head releases above the collar. Leave the bearing,
     // recessed socket and torn copper contacts on the moving chassis.
     auto neck=part("Neck Joint");

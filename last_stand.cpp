@@ -504,6 +504,7 @@ struct Film {
 }
 
 int main(int argc,char** argv) {
+    use_model07(true);
 #ifdef _WIN32
     _setmode(_fileno(stdout),_O_BINARY);
 #endif

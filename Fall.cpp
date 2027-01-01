@@ -94,8 +94,13 @@ void Fall::begin(Plant& plant,ModelNode& root) {
             body[owner].reference=axes(node);
             local.setIdentity();
         } else local=local*translationMatrix(node->position)*rotationMatrix(node->rotation);
-        for(const auto& triangle:node->mesh) for(const auto& vertex:triangle.v)
-            (owner<0 ? panel : body[owner]).points.push_back((local*vertex).head<3>()*float(metre));
+        auto gatherMesh = [&](const std::vector<Triangle>& faces) {
+            auto& points=(owner<0 ? panel : body[owner]).points;
+            for(const auto& triangle:faces) for(const auto& vertex:triangle.v)
+                points.push_back((local*vertex).head<3>()*float(metre));
+        };
+        gatherMesh(node->mesh);
+        if(equipment()) gatherMesh(node->equipmentMesh);
         for(auto& child:node->children) self(self,child.get(),owner,local);
     };
     gather(gather,&root,0,Matrix4f::Identity());

@@ -10,15 +10,30 @@ model, motion and lighting were redesigned with AI assistance.
 
 [Watch the 20-second demo at 30 fps](docs/Model-and-Motion.mp4?raw=true) · [Three-quarter still](docs/three-quarter.png)
 
-The demo opens with three inspection views. The controller then walks,
-accelerates, brakes and turns in a second take. It uses the same CPU
-framebuffer as the interactive windows, with scripted inputs and camera cuts.
+The 1440 × 1440 recording opens on the front quarter, helmet and backpack.
+The first take shows armed walking, acceleration and braking. The second
+shows an unarmed pivot. Both run the same 120 Hz controller and CPU
+rasterizer as the interactive windows.
 
 [Front](docs/front.png) · [Side](docs/side.png) · [Back](docs/back.png) · [Rear quarter](docs/rear-quarter.png) · [Sprint](docs/sprint.png) · [Helmet detail](docs/portrait.png)
 
-[Download the rig with eight animations](docs/Robot-Mechanics.glb?raw=true) · [Build and run](#build) · [Controls](#keyboard-controls) · [Failure replays](#failure-replays) · [Last Stand](#last-stand)
+[Download the rig with eight animations](docs/Model-07.glb?raw=true) · [Build and run](#build) · [Controls](#keyboard-controls) · [Failure replays](#failure-replays) · [Last Stand](#last-stand)
 
 ## Model and motion
+
+The two native controllers, gallery, recording and WebGL viewer now use
+[Model 07](docs/Model-07.glb). Its 96,598 triangles include 4,302 for the
+rifle and shield. The source kit comes from [RaySensor](https://github.com/Yamamoto789/raysensor-cpp/tree/main/samples/model-07-rev6).
+The [original rig](docs/Robot-Mechanics.glb) remains available for the
+procedural builder, regression tests and downstream tools.
+
+[The packer](model07.py) transforms the posed kit into joint-local geometry.
+Shoulder shells, skirt hinges, knee fairings, wrist equipment and toe axes
+follow their own drivers. The native viewer reads a build-local cache of
+that same GLB, including colour, roughness/metalness and normal maps.
+The controller keeps its original mass and drive parameters. Passive ground
+contacts use the fitted mesh at the start of a fall. The cinematic release
+uses the same head with the film's own coupler and projector.
 
 - [Procedural solids](Primitives.cpp) generate beveled plates, tapered shells,
   wedges, hexagonal fittings and hollow turbine bells. Rounded sections with
@@ -52,19 +67,19 @@ any teaching materials separately before sharing them.
 
 ## Dependencies
 
-Use CMake 3.20 or later and a compiler with C++23 mode. All targets require the standard without compiler extensions.
+Use CMake 3.20 or later, Python 3.9+ (standard library only) and a compiler with C++23 mode. CMake generates `model07.bin` in the build directory. Keep that directory available when running the executables. All targets require the standard without compiler extensions.
 
 ### Ubuntu / Debian
 
 ```bash
 sudo apt update
-sudo apt install -y build-essential cmake libeigen3-dev libgl1-mesa-dev libglfw3-dev
+sudo apt install -y build-essential cmake python3 libeigen3-dev libgl1-mesa-dev libglfw3-dev
 ```
 
 ### macOS (Homebrew)
 
 ```bash
-brew install cmake eigen glfw
+brew install cmake eigen glfw python
 ```
 
 OpenCV is optional. Only the legacy image texture helper uses it.
@@ -218,7 +233,7 @@ parameters are for animation only and cannot validate machine safety.
 
 [<img src="docs/Last-Stand.png" width="640" alt="The headless robot braces and fires upward against a red sky">](docs/Last-Stand.mp4?raw=true)
 
-[Watch the 11-second film with sound](docs/Last-Stand.mp4?raw=true) · [Download the animated GLB](docs/Last-Stand.glb?raw=true) · [Full-resolution still](docs/Last-Stand.png)
+[Watch the 11-second film with sound](docs/Last-Stand.mp4?raw=true) · [Download the animated GLB](docs/Model-07-Last-Stand.glb?raw=true) · [Full-resolution still](docs/Last-Stand.png)
 
 Press **N** in the live viewer to eject the head. Its shell tumbles under
 gravity while the lower body continues to respond to WASD and Shift.
@@ -276,6 +291,7 @@ python3 stand_foley.py effects.wav
 - `D`: move right
 - `Esc`: close the window
 - `Shift`: faster movement
+- `M`: fit or remove the rifle and shield before a fall
 - `N`: eject head and retain control
 - `R`: restore the original machine
 
@@ -286,7 +302,7 @@ Press 0 to resume. F toggles anti-aliasing.
 
 ## Export without opening a window
 
-The showcase executable writes a 700 × 700 binary PPM using the same CPU
+The showcase executable writes a 2048 × 2048 binary PPM using the same CPU
 renderer. Choose a camera from 0 to 6. Omit the pose for a neutral stance.
 Use a new path to avoid replacing an existing file.
 
@@ -295,19 +311,38 @@ Use a new path to avoid replacing an existing file.
 ./build/showcase 5 portrait.ppm
 ./build/showcase 6 rear-quarter.ppm
 ./build/showcase 3 stride.ppm walk
-./build/showcase 2 sprint.ppm sprint
+./build/showcase 2 sprint.ppm sprint --unarmed
 ```
 
-To record the demo without the caption strip, pipe raw RGB frames to FFmpeg.
+To record the demo, pipe raw RGB frames to FFmpeg.
 The renderer holds each inspection view for one second, then advances the
 controller at 120 Hz and captures every fourth step. The pivot resets the
 rig and keeps the camera orientation fixed.
 
 ```sh
-./build/showcase --demo | ffmpeg -f rawvideo -framerate 30 -video_size 700x700 -pixel_format rgb24 -i - -c:v libx264 -pix_fmt yuv420p -crf 16 -movflags +faststart Model-and-Motion.mp4
+./build/showcase --demo | ffmpeg -f rawvideo -framerate 30 -video_size 1440x1440 -pixel_format rgb24 -i - -c:v libx264 -pix_fmt yuv420p -crf 16 -movflags +faststart Model-and-Motion.mp4
 ```
 
+The `--section-loss` and `--washout` modes emit 480 × 480 RGB24 streams
+at 10 fps for the two failure replays.
+
 ## GLB export
+
+To rebind an updated RaySensor **revision 6** inspection asset, use the
+following commands with a fresh output directory. The controller files
+provide the joint layout, the film props and the animation tracks. The kit
+flag resimulates contact and separation using the fitted geometry. Replace
+the two display files under `docs/` only after checking the results, then
+rebuild to refresh the native cache.
+
+```sh
+python3 export_glb.py ./build/export_model --kit --motion --output gait.glb
+python3 model07.py --bind Inspection.glb gait.glb Model-07.glb
+python3 export_glb.py ./build/export_model --kit --last-stand --output film.glb
+python3 model07.py --bind Inspection.glb film.glb Model-07-Last-Stand.glb
+```
+
+### Original procedural rig
 
 Use Python 3.9+ and a new output path. The Python packer runs the C++
 model exporter, preserves the local pivots and maps each named finish to
@@ -338,11 +373,11 @@ ctest --test-dir build --output-on-failure
 ./build/animation_tests --benchmark
 ```
 
-Nineteen headless checks cover topology, joint spheres, shared edges, animated
+Headless checks cover topology, joint spheres, shared edges, animated
 frames, part visibility, skirt and ankle clearance, studio views and helmet
 geometry, foot contact, pivoting, suspension, dynamics, failure replays,
 beam deflection and soil compaction.
-Three optional checks read back GLB materials and animation channels, including Last Stand.
+The suite also checks fitted tread contact, both equipment states, head and knee separation, GLB materials and the actual Pages animation channels.
 The benchmark warms up five frames and reports the mean CPU time for 30 frames
 at a fixed pose. Window presentation and input processing are excluded.
 
@@ -352,6 +387,12 @@ GitHub Pages serves the repository root on `main`. The recorded frames come from
 the C++ renderer. The interactive viewer uses Three.js with its own lighting
 and loads the GLB on demand. It requires WebGL 2. The films and stills work
 without WebGL.
+
+Choose **Standard** for a single screen sample grid, **High** for a denser
+canvas and a 1024² shadow map, or **Ultra** for up to 3× pixel density and a
+2048² shadow map. The drawing buffer is capped at 5.5 megapixels. Use
+**Equipment** to inspect the forearms and hands without the rifle and shield.
+Quality changes affect WebGL only. The videos are pre-rendered.
 
 The page serves its scripts and fonts locally. To rebuild the browser module
 with Node.js, run the following commands from the repository root.

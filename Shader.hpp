@@ -28,6 +28,7 @@ struct fragment_shader_payload
     const std::vector<light>& view_lights;
     Texture* texture;
     Finish finish = Finish::Paint;
+    float roughness = .4f, metallic = 0.f;
 
     // To create shadow per light!
     std::vector<int> in_light;

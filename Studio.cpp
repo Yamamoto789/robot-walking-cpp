@@ -28,6 +28,7 @@ Vector3f shadeSurface(const fragment_shader_payload& p) {
     // Molded paint has a broad satin reflection under a tighter clear
     // coat. At grazing angles it reflects more of the studio surround.
     const bool painted=p.finish==Finish::Paint;
+    if(painted) ks=ks*std::clamp(1.4f-p.roughness,.4f,1.4f)+.24f*p.metallic;
     const float grazing=1.f-std::clamp(p.normal.dot(v),0.f,1.f);
     const float edge=grazing*grazing*grazing*grazing*grazing;
     Vector3f color = p.color * (.243f + .092f*p.normal.y());
@@ -66,7 +67,7 @@ Vector3f shadeSurface(const fragment_shader_payload& p) {
 }
 
 namespace {
-constexpr int width=700;
+thread_local int width=700;
 constexpr float floorY=groundPlane; // The outward hip angle is compensated in the gait solver.
 
 // The planar floor is drawn before the opaque robot. Intersect each scanline
@@ -275,7 +276,7 @@ void shadeRecesses(rst::rasterizer& renderer, const Matrix4f& projection) {
 void soften(std::vector<Vector3f>& pixels) {
     // Retain the unfiltered previous row. The next row is still pristine,
     // so there is no need to copy the entire color buffer.
-    std::array<Vector3f,width> above;
+    std::vector<Vector3f> above(width);
     std::copy_n(pixels.begin(),width,above.begin());
     for(int y=1;y<width-1;++y) {
         auto* row=pixels.data()+y*width;
@@ -296,7 +297,8 @@ void soften(std::vector<Vector3f>& pixels) {
 
 void drawStudio(rst::rasterizer& renderer, const std::vector<Triangle>& triangles,
                 const ModelNode& root, const ModelNode& left, const ModelNode& right,
-                int camera, bool antialias,const Dynamics& dynamics,bool inspect) {
+                int camera, bool antialias,const Dynamics& dynamics,bool inspect,bool recording) {
+    width=int(std::lround(std::sqrt(renderer.frame_buffer().size())));
     // Inspection cameras are fixed relative to the current heading. Normal
     // walking follows translation only, so turns remain visible.
     const float angles[]={0,0,-28,90,180,-32,-141};
@@ -326,7 +328,7 @@ void drawStudio(rst::rasterizer& renderer, const std::vector<Triangle>& triangle
                          {center+turn*Vector3f(10,4,7),{49,57,65}},
                          {center+turn*Vector3f(5,9,-9),{143,157,177}}});
     auto& pixels=renderer.frame_buffer();
-    if (!camera || !antialias) {
+    if (!camera || !antialias || recording) {
         renderer.draw(triangles,true,rst::Shading::Phong);
         if (camera) shadeRecesses(renderer,projection);
         if (antialias) soften(pixels);

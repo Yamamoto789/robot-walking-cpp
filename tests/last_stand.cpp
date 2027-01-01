@@ -25,7 +25,8 @@ void interactive(int hz) {
 }
 }
 
-int main() {
+int main(int argc,char** argv) {
+    use_model07(argc==2 && std::string(argv[1])=="--kit");
     for(int fps:{20,60,120}) interactive(fps);
     LastStand s;
     float z=0,travel=0,lowest=10;

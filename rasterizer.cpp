@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Shader.hpp"
+#include "Enamel.hpp"
 #include "Triangle.hpp"
 
 // Copy each submitted array into renderer storage. IDs are local to this rasterizer instance.
@@ -289,8 +290,8 @@ void rst::rasterizer::draw(const std::vector<Triangle>& TriangleList, bool culli
         std::transform(mm.begin(), mm.end(), viewspace_pos.begin(), [](auto &v) { return v.template head<3>(); });
 
         // The eye is at the view origin. Vertex winding alone sets the face direction used
-        // for culling.
-        if (culling) {
+        // for culling. Model 07 also contains two-sided sheet metal and transfers.
+        if (culling && !t.doubleSided) {
             Vector3f v0 = viewspace_pos[0];
             Vector3f v1 = viewspace_pos[1];
             Vector3f v2 = viewspace_pos[2];
@@ -333,7 +334,9 @@ void rst::rasterizer::draw(const std::vector<Triangle>& TriangleList, bool culli
 
         for (int i = 0; i < 3; ++i) {
             // view space normal
-            newtri.setNormal(i, n[i].head<3>());
+            auto normal = n[i].head<3>();
+            if (t.doubleSided && normal.dot(viewspace_pos[i]) > 0) normal *= -1;
+            newtri.setNormal(i, normal);
         }
 
         // Also pass view space vertice position
@@ -571,6 +574,15 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
             }
         }
     } else if (shading == rst::Shading::Phong) {
+        // Derive the chart frame after posing, once per covered triangle.
+        Vector3f du=Vector3f::Zero(),dv=Vector3f::Zero();
+        if(t.enamel) {
+            const Vector3f u=view_pos[1]-view_pos[0], v=view_pos[2]-view_pos[0];
+            const Vector2f a=t.tex_coords[1]-t.tex_coords[0], b=t.tex_coords[2]-t.tex_coords[0];
+            const float sign=a.x()*b.y()<a.y()*b.x() ? -1.f : 1.f;
+            du=(u*b.y()-v*a.y())*sign;
+            dv=(v*a.x()-u*b.x())*sign;
+        }
         // Interpolate shading inputs only after depth acceptance. Renormalize the normal
         // before lighting.
         for (int x = x_s; x <= x_e; x++) {
@@ -595,6 +607,7 @@ void rst::rasterizer::rasterize_triangle(const Triangle &t, const std::array<Eig
                         fragment_shader_payload payload(interpolated_color, interpolated_normal.normalized(), interpolated_texcoords, view_lights, texture ? &*texture : nullptr); 
                         payload.finish = t.finish;
                         payload.view_pos = interpolated_shadingcoords;
+                        if (t.enamel) sampleEnamel(payload,du,dv);
 
                         if (shadow) {
                             Vector4f view_pos_4f(payload.view_pos.x(), payload.view_pos.y(), payload.view_pos.z(), 1.0f);

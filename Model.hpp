@@ -24,6 +24,8 @@ struct ModelNode {
     Vector3f color;
     // Geometry is baked in physical units. Joint transforms never stretch children.
     std::vector<Triangle> mesh;
+    bool kit = false;
+    std::vector<Triangle> equipmentMesh;
     Finish finish = Finish::Paint;
 
     // The root owns its descendants. A child points back to its parent without extending its

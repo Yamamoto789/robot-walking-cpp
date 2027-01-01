@@ -72,6 +72,12 @@ bool clip(const char* name,bool turn,PlantConfig config={},int failure=-1) {
 }
 
 int main(int argc,char** argv) {
+    // Re-simulate contacts with the fitted armour. Geometry still comes
+    // from the reference rig stream so preorder animation IDs are stable.
+    if(argc==3 && std::string(argv[2])=="--kit") {
+        use_model07(true);
+        --argc;
+    }
     std::cout << std::setprecision(9);
     if(argc==2 && std::string(argv[1])=="--last-stand") {
         LastStand scene;

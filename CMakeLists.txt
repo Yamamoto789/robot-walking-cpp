@@ -19,7 +19,14 @@ find_package(OpenGL REQUIRED)
 find_package(glfw3 REQUIRED)
 
 # Build the pose solver and CPU renderer only once for both controllers.
-add_library(walk_core LastStand.cpp Walk.cpp Dynamics.cpp Plant.cpp Mechanics.cpp Fall.cpp rasterizer.cpp Triangle.cpp Model.cpp robert.cpp Primitives.cpp Studio.cpp)
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+set(kit "${CMAKE_CURRENT_BINARY_DIR}/model07.bin")
+add_custom_command(OUTPUT "${kit}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/model07.py" --cache
+            "${CMAKE_CURRENT_SOURCE_DIR}/docs/Model-07.glb" "${kit}"
+    DEPENDS model07.py docs/Model-07.glb VERBATIM)
+add_library(walk_core Kit.cpp "${kit}" LastStand.cpp Walk.cpp Dynamics.cpp Plant.cpp Mechanics.cpp Fall.cpp rasterizer.cpp Triangle.cpp Model.cpp robert.cpp Primitives.cpp Studio.cpp)
+target_compile_definitions(walk_core PRIVATE MODEL07_CACHE="${kit}")
 if(OpenCV_FOUND)
     target_compile_definitions(walk_core PUBLIC WALK_WITH_OPENCV)
     target_include_directories(walk_core PUBLIC ${OpenCV_INCLUDE_DIRS})
@@ -35,9 +42,13 @@ endforeach()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(kit_tests tests/kit.cpp)
+    target_link_libraries(kit_tests PRIVATE walk_core)
+    add_test(NAME kit_contacts COMMAND kit_tests)
     add_executable(last_stand_tests tests/last_stand.cpp)
     target_link_libraries(last_stand_tests PRIVATE walk_core)
     add_test(NAME head_loss COMMAND last_stand_tests)
+    add_test(NAME kit_head_loss COMMAND last_stand_tests --kit)
     add_executable(mechanics_tests tests/mechanics.cpp)
     target_link_libraries(mechanics_tests PRIVATE walk_core)
     add_test(NAME beam_and_soil COMMAND mechanics_tests)
@@ -78,15 +89,14 @@ endif()
 add_executable(export_model export_model.cpp)
 target_link_libraries(export_model PRIVATE walk_core)
 if(BUILD_TESTING)
-    find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
-    if(Python3_Interpreter_FOUND)
-        add_test(NAME film_cuts COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/tests/film.py" "$<TARGET_FILE:last_stand>")
-        add_test(NAME glb_materials COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/export_glb.py" "$<TARGET_FILE:export_model>" --check)
-        add_test(NAME glb_last_stand COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/export_glb.py" "$<TARGET_FILE:export_model>" --last-stand --check)
-        add_test(NAME glb_motion COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/export_glb.py" "$<TARGET_FILE:export_model>" --check --motion)
-    endif()
+    add_test(NAME kit_assets COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/kit_assets.py")
+    add_test(NAME film_cuts COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/film.py" "$<TARGET_FILE:last_stand>")
+    add_test(NAME glb_materials COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/export_glb.py" "$<TARGET_FILE:export_model>" --check)
+    add_test(NAME glb_last_stand COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/export_glb.py" "$<TARGET_FILE:export_model>" --last-stand --check)
+    add_test(NAME glb_motion COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/export_glb.py" "$<TARGET_FILE:export_model>" --check --motion)
 endif()

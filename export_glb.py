@@ -180,6 +180,7 @@ def check_materials(blob):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
+    parser.add_argument("--kit", action="store_true", help="Sample motion using Model 07 collision geometry")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--last-stand", action="store_true", help="Export the independent head-loss scene")
     modes.add_argument("--motion", action="store_true", help="Include the four gait and four failure clips")
@@ -192,7 +193,7 @@ if __name__ == "__main__":
     motion = None
     if args.motion or args.last_stand:
         clip = "--last-stand-clip" if args.last_stand else "--clips"
-        motion = subprocess.check_output(command + [clip],
+        motion = subprocess.check_output(command + [clip] + (["--kit"] if args.kit else []),
                                          text=True).splitlines()
     glb = convert(iter(data.splitlines()), motion)
     if args.check:

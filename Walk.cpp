@@ -143,7 +143,7 @@ ModelNode* rAnkle;
 // Environment and rasterizer details
 rst::rasterizer r(renderWidth, renderHeight);
 static int camera = 0;
-static bool antialias = true;
+static bool antialias = true, recording = false;
 void set_camera(int index) { camera = std::clamp(index,0,6); }
 void set_antialias(bool enabled) { antialias=enabled; }
 const ModelNode& current_robot() { return *robert; }
@@ -624,7 +624,7 @@ const std::vector<Eigen::Vector3f>& rasterize_model() {
     // The rasterizer expects vertices in front of its near plane.
     if(helmetDebris && (helmetDebris->position-robert->position).norm()<(camera==5?3.f:12.f))
         collectRobertMeshes(helmetDebris.get(),Matrix4f::Identity(),TriangleList);
-    drawStudio(r, TriangleList, *robert, *lAnkle, *rAnkle, camera, antialias,balance.state,loadView);
+    drawStudio(r, TriangleList, *robert, *lAnkle, *rAnkle, camera, antialias,balance.state,loadView,recording);
     return r.frame_buffer();
 }
 
@@ -646,7 +646,7 @@ int run_glfw(const Controller& controller) {
 
     std::vector<unsigned char> color_buffer(renderWidth * renderHeight * 3);
     int frame_count = 0;
-    bool lastAA = false, lastLoad = false, lastSoil=false, lastPower=false, lastPump=false;
+    bool lastKit = false, lastAA = false, lastLoad = false, lastSoil=false, lastPower=false, lastPump=false;
     bool lastHead=false, lastReset=false, lastTrip=false, lastLine=false, lastFrame=false;
     int renderedCamera = -1;
     float lastFrameTime = glfwGetTime();
@@ -659,6 +659,9 @@ int run_glfw(const Controller& controller) {
         // Freeze input and route progress while inspecting a pose.
         for (int key=0;key<=6;++key)
             if (glfwGetKey(window,GLFW_KEY_0+key)==GLFW_PRESS) set_camera(key);
+        const bool toggle = glfwGetKey(window, GLFW_KEY_M)==GLFW_PRESS;
+        if (toggle && !lastKit && current_plant().fallTime==0) { set_equipment(!equipment()); renderedCamera=-1; }
+        lastKit=toggle;
         const bool aa = glfwGetKey(window,GLFW_KEY_F)==GLFW_PRESS;
         if (aa && !lastAA) { set_antialias(!antialias); renderedCamera=-1; }
         lastAA=aa;
@@ -791,6 +794,7 @@ bool initialize_walk() {
     helmetMotion=HelmetFlight{};
     gait = {};
     robert = buildRobertModel();
+    fit_model07(*robert);
     r.set_vertex_shader(vertex_shader);
     r.set_fragment_shader(shadeSurface);
     set_camera(0);
@@ -832,7 +836,14 @@ bool initialize_walk() {
     return true;
 }
 
+void configure_showcase(int size, bool video) {
+    recording=video;
+    use_model07(true);
+    r = rst::rasterizer(size,size);
+}
+
 int run_walk(const Controller& controller) {
+    use_model07(true);
     if (!initialize_walk()) return 1;
     return run_glfw(controller);
 }

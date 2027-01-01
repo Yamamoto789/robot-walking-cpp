@@ -14,17 +14,21 @@ ModelNode* findNodeByName(ModelNode* node, const std::string& name) {
 // rigid transforms remain, so each normal transforms by the rotation alone.
 void collectRobertMeshes(const ModelNode* node, const Matrix4f& parent, std::vector<Triangle>& out) {
     const Matrix4f pose = parent * translationMatrix(node->position) * rotationMatrix(node->rotation);
-    if (node->hasGeometry) {
+    if (node->kit || node->hasGeometry) {
         const Vector3f color = node->color / 255.f;
-        for (const auto& face : node->mesh) {
+        auto append = [&](const std::vector<Triangle>& mesh) {
+          for (const auto& face : mesh) {
             auto& t = out.emplace_back(face);
-            t.finish = node->finish;
+            if (!node->kit) t.finish = node->finish;
             for (int k=0; k<3; ++k) {
                 t.v[k] = pose * face.v[k];
                 t.normal[k] = pose.topLeftCorner<3,3>() * face.normal[k];
-                t.color[k] = color;
+                if (!node->kit) t.color[k] = color;
             }
-        }
+          }
+        };
+        append(node->mesh);
+        if (equipment()) append(node->equipmentMesh);
     }
     for (const auto& child : node->children) collectRobertMeshes(child.get(), pose, out);
 }
